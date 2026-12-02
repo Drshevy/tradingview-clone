@@ -120,11 +120,11 @@ class Mic {
     await this.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })));
     const src = this.ctx.createMediaStreamSource(this.stream);
     this.node = new AudioWorkletNode(this.ctx, 'tvc-mic');
-    this.node.port.onmessage = e => { this.buf.push(e.data); this.len += e.data.length; if (this.len >= this.ctx.sampleRate * 0.1) this.flush(); };
+    this.node.port.onmessage = e => { if (!this.ctx) return; this.buf.push(e.data); this.len += e.data.length; if (this.len >= this.ctx.sampleRate * 0.1) this.flush(); };
     src.connect(this.node);
   }
-  flush() { if (!this.len) return; const f = new Float32Array(this.len); let o = 0; for (const b of this.buf) { f.set(b, o); o += b.length; } this.buf = []; this.len = 0; this.onChunk(floatToPcm16(f, this.ctx.sampleRate)); }
-  stop() { try { this.flush(); } catch { } if (this.stream) this.stream.getTracks().forEach(t => t.stop()); if (this.ctx) this.ctx.close().catch(() => { }); this.ctx = this.stream = this.node = null; }
+  flush() { if (!this.len || !this.ctx) return; const f = new Float32Array(this.len); let o = 0; for (const b of this.buf) { f.set(b, o); o += b.length; } this.buf = []; this.len = 0; this.onChunk(floatToPcm16(f, this.ctx.sampleRate)); }
+  stop() { try { this.flush(); } catch { } if (this.stream) this.stream.getTracks().forEach(t => t.stop()); if (this.ctx) this.ctx.close().catch(() => { }); if (this.node) this.node.port.onmessage = null; this.ctx = this.stream = this.node = null; this.buf = []; this.len = 0; }
 }
 class Player {
   constructor() { this.ctx = null; this.t = 0; this.srcs = new Set(); this.onIdle = null; }
