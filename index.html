@@ -26,6 +26,9 @@ button{font:inherit;color:inherit}
 #symBtn{font-weight:700;font-size:14px;padding:0 12px 0 8px}
 #symBtn svg{width:18px;height:18px}
 .sp{flex:1}
+#cmd{flex:0 1 300px;min-width:150px;height:30px;margin-left:6px;padding:0 10px;background:var(--bg2);border:1px solid var(--border);border-radius:6px;color:var(--text);font:inherit;outline:none}
+#cmd:focus{border-color:var(--accent)}
+#cmd.bad{border-color:var(--down)}
 select.tb{appearance:none;-webkit-appearance:none;padding:0 10px;background:none}
 select.tb option{background:var(--bg2)}
 /* left drawing toolbar */
@@ -138,6 +141,7 @@ select.tb option{background:var(--bg2)}
     <div class="vsep"></div>
     <button class="tb" id="undoBtn" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
     <button class="tb" id="redoBtn" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <input id="cmd" dir="auto" placeholder="Command… e.g. add RSI · ETH 4h · הוסף בולינגר" title="Type a command and press Enter (or press /). Examples: add RSI, remove bollinger, ETH 4h, ema 50, support 58000, clear ai, נקה שרטוטי AI, הסר MACD, ביטקוין יומי" autocomplete="off" spellcheck="false">
     <div class="sp"></div>
     <button class="tb" id="exportBtn" title="Export all drawings to a JSON file (backup)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v3h16v-3"/></svg><span class="hide-m">Export</span></button>
     <button class="tb" id="importBtn" title="Import drawings from a JSON backup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15V3m0 0L8 7m4-4 4 4"/><path d="M4 17v3h16v-3"/></svg><span class="hide-m">Import</span></button>
@@ -189,6 +193,6 @@ select.tb option{background:var(--bg2)}
   <div class="list" id="indList"></div>
 </div></div>
 <div id="tip"></div>
-<script src="app.js"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

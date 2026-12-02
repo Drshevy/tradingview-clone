@@ -361,7 +361,7 @@ const paneH = () => $('mainWrap').clientHeight - ts().height();
 const dkey = sym => LS.draw + sym;
 const validPt = p => p && isFinite(p.t) && isFinite(p.p);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-function sanitize(arr) { return Array.isArray(arr) ? arr.filter(d => d && NEED[d.type] && Array.isArray(d.pts) && d.pts.length === NEED[d.type] && d.pts.every(validPt)).map(d => { const o = { id: String(d.id || uid()), type: d.type, pts: d.pts.map(p => ({ t: +p.t, p: +p.p })), color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : BLUE, width: Math.min(4, Math.max(1, +d.width || 2)), dash: d.dash ? 1 : 0 }; if (typeof d.text === 'string') o.text = d.text.slice(0, 200); return o; }) : []; }
+function sanitize(arr) { return Array.isArray(arr) ? arr.filter(d => d && NEED[d.type] && Array.isArray(d.pts) && d.pts.length === NEED[d.type] && d.pts.every(validPt)).map(d => { const o = { id: String(d.id || uid()), type: d.type, pts: d.pts.map(p => ({ t: +p.t, p: +p.p })), color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : BLUE, width: Math.min(4, Math.max(1, +d.width || 2)), dash: d.dash ? 1 : 0 }; if (typeof d.text === 'string') o.text = d.text.slice(0, 200); o.source = d.source === 'ai' ? 'ai' : 'user'; return o; }) : []; }
 function loadDrawings() { S.drawings = sanitize(lsGet(dkey(S.sym), [])); S.undo = []; S.redo = []; S.sel = null; S.draft = null; S.drag = null; updateSelbar(); }
 function save() { lsSet(dkey(S.sym), S.drawings); }
 const snap = () => JSON.stringify(S.drawings);
@@ -497,6 +497,7 @@ function drawOne(d, selected) {
     }
     case 'text': { ctx.font = textFont(d); ctx.fillStyle = d.color; ctx.textBaseline = 'alphabetic'; ctx.fillText(d.text || '', a.x, a.y); if (selected) { const w = ctx.measureText(d.text || '').width; ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeRect(a.x - 3, a.y - 14 - d.width * 2, w + 6, 18 + d.width * 2); } break; }
   }
+  if (d.source === 'ai' && d.id) { ctx.font = '10px -apple-system,Roboto,sans-serif'; ctx.fillStyle = rgba(d.color, 0.85); ctx.textBaseline = 'bottom'; const q = d.type === 'hline' ? { x: 6, y: a.y } : a; ctx.fillText('AI', q.x + 4, q.y - 3); }
   if (selected) { ctx.setLineDash([]); P.forEach(p => handle(p, d.color)); }
 }
 function axisLabels(d, pw, ph) {
@@ -571,7 +572,7 @@ function placeDown(p) {
   else S.draft.pts.push({ ...pt });
 }
 function commit(d) {
-  const nd = Object.assign({ id: uid(), color: S.style.color, width: S.style.width, dash: S.style.dash }, d);
+  const nd = Object.assign({ id: uid(), color: S.style.color, width: S.style.width, dash: S.style.dash, source: 'user' }, d);
   if (nd.type === 'text') { const v = prompt('Text', 'Text'); if (v == null || !v.trim()) { if (!S.stay) setTool('cursor'); return; } nd.text = v.trim().slice(0, 200); }
   if (nd.type === 'fib' || nd.type === 'measure') nd.width = 1;
   mutate(() => S.drawings.push(sanitize([nd])[0]));
@@ -628,11 +629,14 @@ $('importFile').onchange = async e => {
 };
 
 // ---------- snapshot (chart + drawings) ----------
-$('shotBtn').onclick = () => {
+function snapshotDataURL() {
+  render();
   const shot = main.takeScreenshot(), c = document.createElement('canvas'); c.width = shot.width; c.height = shot.height;
   const g = c.getContext('2d'); g.drawImage(shot, 0, 0); g.drawImage(cv, 0, 0, cv.width, cv.height, 0, 0, shot.width, shot.width * cv.height / cv.width);
-  const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = `${S.sym}_${S.tf}.png`; document.body.appendChild(a); a.click(); a.remove();
-};
+  return c.toDataURL('image/png');
+}
+function downloadSnapshot() { const a = document.createElement('a'); a.href = snapshotDataURL(); a.download = `${S.sym}_${S.tf}.png`; document.body.appendChild(a); a.click(); a.remove(); }
+$('shotBtn').onclick = downloadSnapshot;
 
 // ---------- toast ----------
 let flashT; function flash(msg) { const h = $('hint'); h.textContent = msg; h.style.display = 'block'; clearTimeout(flashT); flashT = setTimeout(syncTools, 2200); }
@@ -679,7 +683,7 @@ $('indList').addEventListener('click', e => { const r = e.target.closest('.it');
 // ---------- top bar: timeframes, chart type, date ranges ----------
 $('tfs').innerHTML = TFS.map(t => `<button class="tb" data-tf="${t[0]}">${t[0]}</button>`).join('');
 $('tfs').addEventListener('click', e => { const b = e.target.closest('[data-tf]'); if (b) setTf(b.dataset.tf); });
-function setTf(tf) { if (tf === S.tf && S.candles.length) return; S.tf = tf; lsSet(LS.tf, tf); syncTop(); load(); }
+function setTf(tf) { if (tf === S.tf && S.candles.length) return Promise.resolve(); S.tf = tf; lsSet(LS.tf, tf); syncTop(); return load(); }
 $('ctype').value = S.type; $('ctype').onchange = e => { S.type = e.target.value; lsSet(LS.type, S.type); makeMainSeries(); };
 $('ranges').innerHTML = RANGES.map(r => `<button class="tb" data-range="${r[0]}">${r[0]}</button>`).join('');
 $('ranges').addEventListener('click', e => { const b = e.target.closest('[data-range]'); if (!b) return; const r = RANGES.find(x => x[0] === b.dataset.range); S.pendingRange = r[2]; S.tf = r[1]; lsSet(LS.tf, S.tf); syncTop(); load(); });
@@ -689,10 +693,11 @@ function syncTop() {
   markWatch();
 }
 function setSymbol(s) {
-  s = String(s).toUpperCase().replace(/^BINANCE:/, '').replace(/[^A-Z0-9]/g, ''); if (!s) return;
-  if (s === S.sym && S.candles.length) return;
-  S.sym = s; t24 = null; lsSet(LS.sym, s); loadDrawings(); syncTop(); load();
+  s = String(s).toUpperCase().replace(/^BINANCE:/, '').replace(/[^A-Z0-9]/g, ''); if (!s) return Promise.resolve();
+  if (s === S.sym && S.candles.length) return Promise.resolve();
+  S.sym = s; t24 = null; lsSet(LS.sym, s); loadDrawings(); syncTop();
   if (location.search) history.replaceState(null, '', location.pathname);
+  return load();
 }
 
 // ---------- watchlist (real Binance prices) ----------
@@ -725,6 +730,166 @@ const tick = () => { const d = new Date(), off = (fOff.formatToParts(d).find(x =
 tick(); setInterval(tick, 1000);
 $('retry').onclick = load;
 window.addEventListener('online', load);
+
+// ======================================================================
+//        TOOL REGISTRY (window.chartTools) – used by the command box,
+//        and later by the analysis / voice layers
+// ======================================================================
+const TF_ALIASES = { '1m': '1m', '5m': '5m', '15m': '15m', '30m': '30m', '1h': '1h', '60': '1h', '60m': '1h', '4h': '4h', '240': '4h', '1d': '1D', 'd': '1D', 'day': '1D', '1w': '1W', 'w': '1W', 'week': '1W' };
+function normTf(tf) { const k = String(tf).trim().toLowerCase(); const v = TF_ALIASES[k]; if (!v) throw new Error(`Unknown timeframe "${tf}". Use one of: ${TFS.map(t => t[0]).join(', ')}`); return v; }
+function resolveIndicator(name, period) {
+  const n = String(name).toLowerCase().replace(/[\s_\-()]/g, '');
+  const m = n.match(/^(sma|ma|ema)(\d+)?$/); if (m) { period = period || +m[2] || 20; }
+  const kind = m ? (m[1] === 'ema' ? 'ema' : 'sma') : null;
+  if (kind) { if (![20, 50, 200].includes(+period)) throw new Error(`${kind.toUpperCase()} period ${period} not supported (use 20, 50 or 200)`); return kind + period; }
+  const map = { rsi: 'rsi', macd: 'macd', bb: 'bb', bollinger: 'bb', bollingerbands: 'bb', vwap: 'vwap', vol: 'vol', volume: 'vol' };
+  if (map[n]) return map[n];
+  throw new Error(`Unknown indicator "${name}". Available: RSI, MACD, Bollinger, VWAP, Volume, SMA/EMA 20/50/200`);
+}
+function toSec(v) {
+  if (v == null) { const d = S.candles; if (!d.length) throw new Error('No data loaded'); return d[d.length - 1].time; }
+  if (typeof v === 'number') return v > 1e12 ? Math.round(v / 1000) : Math.round(v);
+  const p = Date.parse(v); if (isNaN(p)) throw new Error(`Bad time "${v}"`); return Math.round(p / 1000);
+}
+function toPt(o, name) {
+  if (!o || typeof o !== 'object') throw new Error(`Missing point "${name}" ({time, price})`);
+  const p = +(o.price ?? o.p); if (!isFinite(p)) throw new Error(`Point "${name}" needs a numeric price`);
+  return { t: toSec(o.time ?? o.t), p };
+}
+function addShape(type, pts, o = {}) {
+  if (!S.candles.length) throw new Error('No market data loaded yet');
+  const d = sanitize([{ id: uid(), type, pts, color: o.color || (o.source === 'user' ? S.style.color : '#ff9800'), width: o.width || 2, dash: o.dash ? 1 : 0, text: o.text, source: o.source === 'user' ? 'user' : 'ai' }])[0];
+  if (!d) throw new Error('Invalid drawing');
+  mutate(() => S.drawings.push(d));
+  return d.id;
+}
+const chartTools = {
+  version: 1,
+  getState: () => ({ symbol: S.sym, timeframe: S.tf, indicators: [...S.ind], lastPrice: S.candles.length ? S.candles[S.candles.length - 1].close : null, drawings: S.drawings.length, live: $('dot').className === 'live' }),
+  getCandles: (n = 300) => S.candles.slice(-Math.max(1, Math.min(5000, n))).map(c => ({ ...c })),
+  async setSymbol(sym) { await setSymbol(sym); if (!S.candles.length) throw new Error(`No Binance data for ${S.sym}`); return S.sym; },
+  async setTimeframe(tf) { await setTf(normTf(tf)); if (!S.candles.length) throw new Error('Data failed to load'); return S.tf; },
+  addIndicator(name, opts = {}) { const k = resolveIndicator(name, opts.period); toggleInd(k, true); return k; },
+  removeIndicator(name, opts = {}) { const k = resolveIndicator(name, opts.period); toggleInd(k, false); return k; },
+  listIndicators: () => [...S.ind],
+  drawLine: o => addShape('trend', [toPt(o.from, 'from'), toPt(o.to, 'to')], o),
+  drawRay: o => addShape('ray', [toPt(o.from, 'from'), toPt(o.to, 'to')], o),
+  drawExtended: o => addShape('extended', [toPt(o.from, 'from'), toPt(o.to, 'to')], o),
+  drawArrow: o => addShape('arrow', [toPt(o.from, 'from'), toPt(o.to, 'to')], o),
+  drawHorizontal: o => addShape('hline', [toPt({ time: o.time, price: o.price }, 'price')], o),
+  drawHorizontalRay: o => addShape('hray', [toPt({ time: o.time, price: o.price }, 'price')], o),
+  drawVertical: o => addShape('vline', [{ t: toSec(o.time), p: S.candles.length ? S.candles[S.candles.length - 1].close : 0 }], o),
+  drawRect: o => addShape('rect', [toPt(o.from, 'from'), toPt(o.to, 'to')], o),
+  drawFib: o => addShape('fib', [toPt(o.from, 'from'), toPt(o.to, 'to')], Object.assign({}, o, { width: 1 })),
+  drawMeasure: o => addShape('measure', [toPt(o.from, 'from'), toPt(o.to, 'to')], Object.assign({}, o, { width: 1 })),
+  drawText: o => { if (!o.text) throw new Error('drawText needs text'); return addShape('text', [toPt({ time: o.time, price: o.price }, 'at')], o); },
+  drawChannel: o => { const a = toPt(o.from, 'from'), b = toPt(o.to, 'to'); const c = o.through ? toPt(o.through, 'through') : { t: a.t, p: a.p + (+o.offset || 0) }; if (!o.through && !isFinite(+o.offset)) throw new Error('drawChannel needs "through" point or numeric "offset"'); return addShape('channel', [a, b, c], o); },
+  listDrawings: (f = {}) => S.drawings.filter(d => !f.source || d.source === f.source).map(d => JSON.parse(JSON.stringify(d))),
+  removeDrawing: id => { const n = S.drawings.length; mutate(() => { S.drawings = S.drawings.filter(d => d.id !== id); }); if (S.sel === id) select(null); return n !== S.drawings.length; },
+  clearDrawings: (f = {}) => { const n = S.drawings.length; mutate(() => { S.drawings = f.source ? S.drawings.filter(d => d.source !== f.source) : []; }); if (!getSel()) select(null); return n - S.drawings.length; },
+  undo: () => { undo(); return true; }, redo: () => { redo(); return true; },
+  snapshot: (o = {}) => { if (o.download) { downloadSnapshot(); return true; } return snapshotDataURL(); },
+  runCommand: text => runCommand(text), parseCommand: text => parseCommand(text)
+};
+window.chartTools = chartTools;
+
+// ---------- rule-based command parser (Hebrew + English) ----------
+const HEB_SYMBOLS = { 'ביטקוין': 'BTC', 'ביטכוין': 'BTC', 'אתריום': 'ETH', "את'ריום": 'ETH', 'איתריום': 'ETH', 'סולנה': 'SOL', 'ריפל': 'XRP', 'דוג': 'DOGE', "דוג'": 'DOGE', 'דוגקוין': 'DOGE', 'קרדנו': 'ADA', 'ביננס': 'BNB', 'לייטקוין': 'LTC', 'פולקדוט': 'DOT', 'אבלנץ': 'AVAX', "צ'יינלינק": 'LINK', 'טון': 'TON' };
+const COMMON = ['BTC','ETH','SOL','BNB','XRP','DOGE','ADA','AVAX','LINK','TON','DOT','LTC','TRX','SHIB','PEPE','NEAR','APT','ARB','OP','SUI','MATIC','POL','UNI','ATOM','FIL','ETC','BCH','XLM','INJ','SEI','TIA','WIF','FET','RNDR','RENDER'];
+const IND_WORDS = [[/^(rsi|ארסיאיי|אר\.?אס\.?איי)$/, 'rsi'], [/^(macd|מקד|מאקד)$/, 'macd'], [/^(bollinger|bb|בולינגר|בולינג'ר|bollingerbands)$/, 'bb'], [/^(vwap|ויוואפ)$/, 'vwap'], [/^(volume|vol|נפח|ווליום|וולום)$/, 'vol']];
+const ADD_RE = /^(add|show|enable|put|plot|הוסף|תוסיף|להוסיף|הוסיפי|הצג|תציג|תראה|הראה|שים|תשים|הפעל|תפעיל|פתח|תפתח)$/;
+const REM_RE = /^(remove|delete|hide|disable|drop|הסר|תסיר|להסיר|מחק|תמחק|הורד|תוריד|כבה|תכבה|סגור|תסגור|הסירי)$/;
+function stripPrefix(t) { return /^[והלבש][\u0590-\u05FF]{2,}$/.test(t) && (HEB_SYMBOLS[t.slice(1)] || IND_WORDS.some(([r]) => r.test(t.slice(1)))) ? t.slice(1) : t; }
+function tfToken(t) {
+  let m;
+  if ((m = t.match(/^(\d+)(m|min|mins|minute|minutes|דקה|דקות|ד)$/)) && TFS.find(x => x[0] === m[1] + 'm')) return m[1] + 'm';
+  if ((m = t.match(/^(\d+)(h|hr|hrs|hour|hours|שעה|שעות|ש)$/)) && ['1', '4'].includes(m[1])) return m[1] + 'h';
+  if (/^(1?d|1day|day|daily|יומי|יום|1יום)$/.test(t)) return '1D';
+  if (/^(1?w|1week|week|weekly|שבועי|שבוע|1שבוע)$/.test(t)) return '1W';
+  if (/^(hourly|שעתי)$/.test(t)) return '1h';
+  if (/^(דקה|minute)$/.test(t)) return '1m';
+  return null;
+}
+const STOP = new Set(['the','a','an','to','on','of','at','in','me','my','please','chart','show','and','for','with','it','is','go','switch','change','open','line','lines','indicator','indicators','timeframe','tf','symbol','all','ai']);
+function symToken(t) {
+  if (STOP.has(t)) return null;
+  const h = HEB_SYMBOLS[t]; if (h) return h + 'USDT';
+  const u = t.toUpperCase(); if (!/^[A-Z0-9]{2,15}$/.test(u)) return null;
+  if (/(USDT|USDC|FDUSD|BTC|ETH)$/.test(u) && u.length > 5) return u;
+  if (COMMON.includes(u)) return u + 'USDT';
+  if (allTickers && allTickers.some(x => x.symbol === u + 'USDT')) return u + 'USDT';
+  return null;
+}
+function parseNum(t) { const m = String(t).replace(/,/g, '').match(/^\$?(\d+(?:\.\d+)?)(k)?\$?$/i); return m ? +m[1] * (m[2] ? 1000 : 1) : null; }
+function parseCommand(text) {
+  const actions = [];
+  let src = String(text || '').toLowerCase().trim();
+  if (!src) return actions;
+  src = src.replace(/(\d+)\s+(m|min|mins|minutes?|h|hr|hrs|hours?|d|day|days|w|weeks?|דקה|דקות|שעה|שעות|יום|ימים|שבוע)(?=\s|$|,)/g, '$1$2')
+           .replace(/(^|\s)[והל](?=[a-z])/g, '$1');
+  let verb = 'add';
+  for (const clause of src.split(/\s*(?:(?<!\d),|,(?!\d)|;|\band\b|\bthen\b|וגם|ואז)\s*/).filter(Boolean)) {
+    const toks = clause.split(/\s+/).map(stripPrefix).filter(Boolean);
+    const c = ' ' + clause + ' ';
+    // clear drawings
+    if (/(clear|נקה|תנקה|לנקות|מחק|תמחק|הסר|תסיר|remove|delete)/.test(c) && /(\bai\b|איי ?איי|בינה|אוטומטי)/.test(c)) { actions.push({ fn: 'clearDrawings', args: [{ source: 'ai' }] }); continue; }
+    if (/(clear|נקה|תנקה|לנקות|מחק|תמחק|remove|delete)/.test(c) && /(\ball\b|הכל|הכול|כל ה?שרטוטים|שרטוטים|drawings|lines|קווים)/.test(c) && !/(mine|שלי|\buser\b)/.test(c)) { actions.push({ fn: 'clearDrawings', args: [{}] }); continue; }
+    if (/(clear|נקה|תנקה|מחק|תמחק)/.test(c) && /(mine|שלי|\buser\b)/.test(c)) { actions.push({ fn: 'clearDrawings', args: [{ source: 'user' }] }); continue; }
+    if (/^\s*(undo|בטל|תבטל|ביטול)\s*$/.test(clause)) { actions.push({ fn: 'undo', args: [] }); continue; }
+    if (/^\s*(redo|שחזר|תשחזר)\s*$/.test(clause)) { actions.push({ fn: 'redo', args: [] }); continue; }
+    if (/(snapshot|screenshot|צילום|צלם|תצלם|תמונה)/.test(c)) { actions.push({ fn: 'snapshot', args: [{ download: true }] }); continue; }
+    // horizontal line at price
+    if (/(horizontal|hline|level|support|resistance|אופקי|קו ב|רמה|תמיכה|התנגדות)/.test(c)) {
+      const num = toks.map(parseNum).find(n => n != null && n > 0);
+      if (num != null) { const lab = /(support|תמיכה)/.test(c) ? 'Support' : /(resistance|התנגדות)/.test(c) ? 'Resistance' : null; actions.push({ fn: 'drawHorizontal', args: [{ price: num, color: lab === 'Support' ? '#089981' : lab === 'Resistance' ? '#f23645' : '#ff9800', source: 'ai' }] }); continue; }
+    }
+    let used = false;
+    for (let i = 0; i < toks.length; i++) {
+      const t = toks[i];
+      if (ADD_RE.test(t)) { verb = 'add'; continue; }
+      if (REM_RE.test(t)) { verb = 'remove'; continue; }
+      let ind = null;
+      for (const [r, k] of IND_WORDS) if (r.test(t)) ind = k;
+      const ma = t.match(/^(sma|ma|ema|ממוצע)(\d+)?$/);
+      if (ma) { let per = ma[2] ? +ma[2] : null; if (!ma[2]) for (let j = i + 1; j <= i + 2 && j < toks.length; j++) { const n = parseNum(toks[j]); if (n != null) { per = n; i = j; break; } } let kind = ma[1] === 'ema' ? 'ema' : 'sma'; if (ma[1] === 'ממוצע' && /(אקספוננציאלי|ema|מעריכי)/.test(c)) kind = 'ema'; ind = kind + (per || 20); }
+      if (ind) { actions.push({ fn: verb === 'remove' ? 'removeIndicator' : 'addIndicator', args: [ind] }); used = true; continue; }
+      const tf = tfToken(t); if (tf) { actions.push({ fn: 'setTimeframe', args: [tf] }); used = true; continue; }
+      const sym = symToken(t); if (sym) { actions.push({ fn: 'setSymbol', args: [sym] }); used = true; continue; }
+    }
+    if (!used) actions.push({ fn: 'unknown', args: [clause] });
+  }
+  // symbol before timeframe so "4h ETH" also works
+  return actions.sort((a, b) => (a.fn === 'setSymbol' ? -1 : 0) - (b.fn === 'setSymbol' ? -1 : 0));
+}
+async function runCommand(text) {
+  const actions = parseCommand(text), out = [];
+  if (!actions.length) return { ok: false, results: [], message: 'Empty command' };
+  for (const a of actions) {
+    if (a.fn === 'unknown') { out.push({ action: a, ok: false, error: `Didn't understand "${a.args[0]}"` }); continue; }
+    try { const r = await chartTools[a.fn](...a.args); out.push({ action: a, ok: true, result: r }); }
+    catch (e) { out.push({ action: a, ok: false, error: e.message }); }
+  }
+  const ok = out.every(r => r.ok);
+  const describe = r => r.ok ? ({ addIndicator: `+ ${IND[r.result] ? IND[r.result].name : r.result}`, removeIndicator: `− ${IND[r.result] ? IND[r.result].name : r.result}`, setSymbol: r.result, setTimeframe: r.result, clearDrawings: `cleared ${r.result} drawing(s)`, drawHorizontal: `line at ${fp(r.action.args[0].price)}`, undo: 'undo', redo: 'redo', snapshot: 'snapshot saved' }[r.action.fn] || r.action.fn) : '⚠ ' + r.error;
+  const message = out.map(r => describe(Object.assign({}, r, { result: r.result }))).join(' · ');
+  return { ok, results: out, message };
+}
+// command box UI
+const cmd = $('cmd');
+cmd.addEventListener('keydown', async e => {
+  if (e.key === 'Escape') { cmd.blur(); return; }
+  if (e.key !== 'Enter' || e.isComposing) return;
+  const text = cmd.value.trim(); if (!text) return;
+  cmd.value = ''; cmd.classList.remove('bad');
+  // commands run one after another, the box stays usable meanwhile
+  cmdChain = cmdChain.then(() => runCommand(text)).then(r => {
+    flash(r.message || (r.ok ? 'Done' : 'Could not run command'));
+    if (!r.ok) { if (!cmd.value) cmd.value = text; cmd.classList.add('bad'); }
+  }).catch(err => flash('Command failed: ' + err.message));
+});
+let cmdChain = Promise.resolve();
+cmd.addEventListener('input', () => cmd.classList.remove('bad'));
+document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.matches('input,textarea,select')) { e.preventDefault(); e.stopImmediatePropagation(); cmd.focus(); } }, true);
 
 // ---------- start ----------
 makeMainSeries(); loadDrawings(); syncTop(); syncTools(); layoutPanes(); renderWatch(); load();
