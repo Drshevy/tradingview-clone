@@ -51,3 +51,48 @@ Hold the **mic** button (top bar, or next to the command box on phones) or hold 
 
 - **With an xAI API key** (gear → Settings): Grok realtime voice (`grok-voice-latest`, Speech-to-Speech API). The key is stored only in this browser's localStorage. The page mints a 5-minute client secret (`POST /v1/realtime/client_secrets`) and connects to `wss://api.x.ai/v1/realtime` with it. Push-to-talk turns, PCM16 24 kHz audio, and the chart registry exposed as function tools, so the chart changes while Grok talks. You can also type `? question` (or `grok …`) in the command box. Cost per xAI pricing: $0.08 per minute of audio, $0.004 per typed message; tool results are free.
 - **Without a key**: the browser's speech recognition (Hebrew or English) feeds the same rule-based command box, with short spoken confirmations.
+
+## Phone ↔ TV sync (Phase 4)
+
+No accounts, no server of our own.
+
+- **TV / desktop:** open `?mode=display`. You get a big chart with minimal chrome, a QR code, a 6‑character code and a short `?pair=CODE` link.
+  - **Hide bars** (or the K key) gives a kiosk view; ⛶ goes fullscreen; P reopens pairing.
+  - The cursor hides when idle.
+- **Phone:** scan the QR code; it opens `?mode=remote` and pairs at once. You can also type the code under "Have a code…".
+  - The remote has a big hold‑to‑talk mic, the command box, symbol/timeframe/indicator chips, analysis buttons, undo/redo and an optional mini chart.
+- **What syncs, both ways:**
+  - symbol, timeframe, chart type and indicators;
+  - every drawing (user and AI, including analysis groups), the findings list and the highlighted finding;
+  - undo/redo results;
+  - voice captions and status. Grok voice tool calls made on the phone show up live on the TV.
+- **How conflicts resolve:** each drawing is its own item, last writer wins.
+  - Hybrid timestamps decide the winner, and deletions are kept as tombstones.
+  - On connect, devices compare a state digest and exchange the full state only when the digests differ.
+  - Offline edits from both sides merge into one set.
+- **Pairing is remembered** on both devices and reconnects by itself. The pill in the top bar shows the status. "Unpair this device" forgets the secret; "Unpair all" makes a new secret, which disconnects every paired device.
+- **Transport:**
+  - First choice: WebRTC data channels via the public PeerJS broker (peer‑to‑peer when the NAT allows it).
+  - Always on as a relay:
+    - public Nostr relays (`nos.lol`, `relay.damus.io`, `relay.primal.net`), using ephemeral events that are not stored, signed with a throwaway key made in the page;
+    - two public MQTT brokers (EMQX, HiveMQ), where the network allows their ports.
+  - Messages are de‑duplicated, and large ones are split into chunks.
+- **Privacy and limits:**
+  - **Encryption:** every message is AES‑GCM encrypted with a key derived from a 22‑character random secret (about 109 bits).
+    - Relay topics and peer ids are hashes of that secret.
+    - Only chart state is sent, never the xAI key.
+  - **What relays can see:** relay operators and PeerJS still see metadata (IP addresses, timing, message sizes, the hashed topic).
+  - **The QR link contains the secret**, so anyone who photographs it can join. Use "Unpair all" to rotate it.
+  - **The 6‑character code** (about 30 bits) only works while the pairing screen is open (10 minutes max). Someone who records that exchange could brute‑force the code offline, so prefer the QR code.
+  - **Public relays** can rate‑limit or go down. Several are used at once.
+- **Older TV browsers:**
+  - All code is plain ES2018 (checked), with small polyfills in `compat.js` (`Array.prototype.at`, `Object.fromEntries`, …). This targets Samsung Tizen / LG webOS browsers with Chromium 63 or newer, and Android TV Chrome.
+  - Voice needs a microphone, so use it from the phone. The TV only displays.
+  - Pairing needs WebCrypto, which means HTTPS (GitHub Pages provides it).
+
+Third‑party code in `vendor/`, both MIT‑licensed:
+
+| File | Package |
+|---|---|
+| `peerjs.min.js` | PeerJS 1.5.4 |
+| `qrcode.js` | qrcode‑generator 1.4.4 (Kazuhiko Arase) |

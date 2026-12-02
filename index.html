@@ -6,6 +6,7 @@
 <link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#131722">
+<script src="compat.js?v=9"></script>
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 :root{--bg:#131722;--bg2:#1e222d;--bg3:#2a2e39;--border:#2a2e39;--text:#d1d4dc;--muted:#787b86;--up:#089981;--down:#f23645;--accent:#2962ff}
@@ -136,6 +137,64 @@ select.tb option{background:var(--bg2)}
 #cmdRow .micBtn{flex:none;width:44px;height:38px;margin-left:6px;background:var(--bg2);border:1px solid var(--border);border-radius:6px;color:var(--text);display:flex;align-items:center;justify-content:center;touch-action:none;-webkit-user-select:none;user-select:none}
 #cmdRow .micBtn svg{width:22px;height:22px}
 .micBtn{touch-action:none;-webkit-user-select:none;user-select:none}
+/* sync pill + pairing */
+#syncPill{gap:6px;font-size:12px;white-space:nowrap}
+.sdot{width:8px;height:8px;border-radius:50%;background:#787b86;flex:none}
+#syncPill[data-s=ok] .sdot{background:#089981}#syncPill[data-s=wait] .sdot{background:#ff9800}#syncPill[data-s=err] .sdot{background:#f23645}
+.dsp,#remote,#kioskOff{display:none}
+.pdlg{width:640px}
+.pbody{display:flex;gap:20px;padding:16px;align-items:flex-start;flex-wrap:wrap}
+.pcol{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1}
+#qr{width:220px;height:220px;background:#fff;border-radius:6px;padding:6px}
+#qr svg{width:100%;height:100%;display:block}
+.pcol small{color:var(--muted);font-size:11px;text-align:center;max-width:232px}
+.plab{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.4px;margin-top:10px}
+#pcode{font-size:38px;font-weight:700;letter-spacing:6px;font-variant-numeric:tabular-nums}
+#purl{font-size:13px;word-break:break-all;color:#d1d4dc}
+#pStatus{font-size:13px}
+.pjoin{padding:0 16px 8px}
+.pjoin input{background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:8px 10px;font:inherit;font-size:18px;letter-spacing:3px;text-transform:uppercase;outline:none;width:160px}
+#pMsg{font-size:12px;margin-top:6px;min-height:16px}
+.pfoot{display:flex;gap:6px;flex-wrap:wrap;padding:10px 16px;border-top:1px solid var(--border)}
+.pnote{display:block;color:var(--muted);font-size:11px;padding:0 16px 14px;line-height:1.5}
+/* TV display mode */
+body.mode-display .dsp{display:inline-flex}
+body.mode-display #tools,body.mode-display #indBtn,body.mode-display #undoBtn,body.mode-display #redoBtn,body.mode-display #exportBtn,body.mode-display #importBtn,body.mode-display #shotBtn,body.mode-display #widgetLink,body.mode-display .micBtn,body.mode-display #cmdRow,body.mode-display .vsep{display:none!important}
+body.mode-display #cmd{max-width:260px}
+body.mode-display #app{grid-template-columns:0 minmax(0,1fr) 300px;grid-template-rows:46px minmax(0,1fr) 30px;grid-template-areas:"top top top" "tools chart panel" "tools bottom panel";height:100vh;height:100dvh}
+body.mode-display #app.nopanel{grid-template-columns:0 minmax(0,1fr) 0}
+body.mode-display #app.nopanel #panel{display:none}
+body.mode-display .legend{font-size:18px;line-height:26px}
+body.mode-display #vcap{font-size:22px;max-width:min(1000px,calc(100% - 40px));bottom:48px}
+body.mode-display #vcap #vstate,body.mode-display #vcap #vtools{font-size:15px}
+body.mode-display.kiosk #app{grid-template-rows:0 minmax(0,1fr) 30px}
+body.mode-display.kiosk #top{display:none}
+body.mode-display.kiosk #kioskOff{display:block;position:fixed;top:8px;left:8px;z-index:40;background:rgba(19,23,34,.7);color:#d1d4dc;border:1px solid var(--border);border-radius:6px;width:36px;height:32px;font-size:18px;cursor:pointer;opacity:.35}
+body.mode-display.kiosk #kioskOff:hover,body.mode-display.kiosk #kioskOff:focus{opacity:1}
+body.mode-display.idle,body.mode-display.idle *{cursor:none!important}
+body.mode-display #pairModal .pdlg{width:860px;max-height:92vh}
+body.mode-display #qr{width:300px;height:300px}
+body.mode-display #pcode{font-size:64px}
+body.mode-display #purl{font-size:18px}
+@media (max-width:860px){body.mode-display #app,body.mode-display #app.nopanel{grid-template-columns:0 minmax(0,1fr);grid-template-rows:40px minmax(0,1fr) 28px;grid-template-areas:"top top" "tools chart" "tools bottom";height:100vh;height:100dvh}body.mode-display #panel{display:none}body.mode-display .legend{font-size:13px;line-height:18px}body.mode-display #syncTxt{display:none}}
+/* phone remote mode */
+body.mode-remote #app,body.mode-remote #app.nopanel{grid-template-columns:minmax(0,1fr);grid-template-rows:44px 34vh auto auto;grid-template-areas:"top" "chart" "remote" "panel";height:auto;gap:0}
+body.mode-remote.nochart #app{grid-template-rows:44px 0 auto auto}
+body.mode-remote.nochart #chartArea{visibility:hidden}
+body.mode-remote #tools,body.mode-remote #bottom,body.mode-remote #cmdRow,body.mode-remote #top .micBtn,body.mode-remote #tfs,body.mode-remote #ctype,body.mode-remote #indBtn,body.mode-remote #exportBtn,body.mode-remote #importBtn,body.mode-remote #shotBtn,body.mode-remote #widgetLink,body.mode-remote #panelBtn,body.mode-remote .vsep{display:none!important}
+body.mode-remote #app.nopanel #panel{display:flex}
+body.mode-remote #panel{height:420px;border-top:4px solid #0c0e15}
+body.mode-remote #remote{display:flex;grid-area:remote;flex-direction:column;gap:10px;padding:12px;background:var(--bg);border-top:4px solid #0c0e15}
+.rtop{display:flex;align-items:center;gap:16px}
+.micBtn.big{width:92px;height:92px;border-radius:50%!important;background:#2962ff;color:#fff;border:0;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:0 4px 16px rgba(41,98,255,.4)}
+.micBtn.big svg{width:44px;height:44px}
+.micBtn.big[data-state=listening]{background:#f23645!important}
+.rhint{font-size:15px;line-height:1.4}.rhint small{color:var(--muted);font-size:12px}
+#rCmd #cmd{width:100%;height:42px;font-size:16px;margin:0}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{background:var(--bg2);border:1px solid var(--border);color:var(--text);border-radius:16px;padding:8px 12px;font:inherit;font-size:14px;cursor:pointer;min-height:36px}
+.chips button.on{background:rgba(41,98,255,.25);border-color:var(--accent);color:#fff}
+.chips.an button{border-color:rgba(224,64,251,.5)}
 #wlfoot{padding:8px 12px;color:var(--muted);font-size:11px;border-top:1px solid var(--border);line-height:1.5}
 .lnk{background:none;border:1px solid var(--border);color:var(--text);border-radius:4px;padding:4px 8px;cursor:pointer;font-size:12px}
 .lnk:hover{background:var(--bg2)}
@@ -198,6 +257,9 @@ select.tb option{background:var(--bg2)}
     <button class="tb" id="importBtn" title="Import drawings from a JSON backup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15V3m0 0L8 7m4-4 4 4"/><path d="M4 17v3h16v-3"/></svg><span class="hide-m">Import</span></button>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
     <button class="tb" id="shotBtn" title="Save chart image (PNG)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+    <button class="tb" id="syncPill" data-s="off" title="Phone ↔ TV sync: pair, status, unpair"><span class="sdot"></span><span id="syncTxt">Not paired</span></button>
+    <button class="tb dsp" id="fsBtn" title="Fullscreen">⛶</button>
+    <button class="tb dsp" id="kioskBtn" title="Hide toolbars (K)">Hide bars</button>
     <button class="tb" id="setBtn" title="Settings: Grok voice key, language"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     <div class="vsep"></div>
     <a class="tb" id="widgetLink" href="widget.html" title="Open the official TradingView widget view (stocks, forex, indices)" style="text-decoration:none">TradingView widget</a>
@@ -227,6 +289,15 @@ select.tb option{background:var(--bg2)}
     <span id="clock"><span id="dot"></span><span id="stxt">connecting…</span> · <span id="time"></span></span>
   </div>
 
+  <div id="remote">
+    <div class="rtop"><button class="micBtn big" id="micBtnR" data-state="idle" title="Hold to talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><div class="rhint">Hold to talk · החזק ודבר<br><small>Changes show on the TV instantly</small></div></div>
+    <div id="rCmd"></div>
+    <div class="chips"><button data-sym="BTCUSDT">BTC</button><button data-sym="ETHUSDT">ETH</button><button data-sym="SOLUSDT">SOL</button><button data-sym="XRPUSDT">XRP</button><button data-sym="BNBUSDT">BNB</button><button data-sym="DOGEUSDT">DOGE</button></div>
+    <div class="chips"><button data-tf="5m">5m</button><button data-tf="15m">15m</button><button data-tf="1h">1h</button><button data-tf="4h">4h</button><button data-tf="1D">1D</button><button data-tf="1W">1W</button></div>
+    <div class="chips"><button data-ind="rsi">RSI</button><button data-ind="macd">MACD</button><button data-ind="bb">BB</button><button data-ind="ema50">EMA 50</button><button data-ind="ema200">EMA 200</button><button data-ind="vwap">VWAP</button></div>
+    <div class="chips an"><button data-an="analyzeAll">Analyze · נתח</button><button data-an="findSupportResistance">S/R</button><button data-an="findTrendlines">Trendlines</button><button data-an="findPatterns">Patterns</button><button data-an="elliottWave">Elliott</button><button data-an="clear">Clear AI</button></div>
+    <div class="chips"><button data-act="undo">↶ Undo</button><button data-act="redo">↷ Redo</button><button data-act="chart">Chart on/off</button></div>
+  </div>
   <div id="cmdRow"><button class="micBtn" id="micBtnM" data-state="idle" title="Hold to talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
   <aside id="panel">
     <div class="tabs"><button data-tab="wl" class="on">Watchlist</button><button data-tab="an">Analysis <span dir="rtl">· ניתוח</span></button></div>
@@ -270,9 +341,27 @@ select.tb option{background:var(--bg2)}
     <small>Voice: hold the mic button (or hold Space) while you talk, release to send. A quick tap starts listening until you tap again. Without a key the browser's own speech recognition runs the same commands as the command box.</small>
   </div>
 </div></div>
+<div class="modal" id="pairModal"><div class="dlg pdlg">
+  <header><span>Phone ↔ TV · חיבור טלפון למסך</span><button data-close>×</button></header>
+  <div class="pbody">
+    <div class="pcol"><div id="qr"></div><small>Scan with the phone camera</small></div>
+    <div class="pcol">
+      <div class="plab">Or open on the phone</div><div id="purl"></div>
+      <div class="plab">Pairing code</div><div id="pcode">— — —</div>
+      <div class="plab">Status</div><div id="pStatus">…</div>
+    </div>
+  </div>
+  <div class="pjoin"><div class="plab">Have a code from another screen? Enter it here</div><div class="row2"><input id="pIn" maxlength="7" placeholder="ABC123" autocomplete="off" spellcheck="false"><button class="lnk pri" id="pGo">Pair</button></div><div id="pMsg"></div></div>
+  <div class="pfoot"><button class="lnk" data-mode="display">Use as TV display</button><button class="lnk" data-mode="remote">Use as phone remote</button><button class="lnk" data-mode="normal">Normal view</button><span style="flex:1"></span><button class="lnk" id="pUnpair">Unpair this device</button><button class="lnk" id="pReset" title="Create a new secret; all paired devices must pair again">Unpair all</button></div>
+  <small class="pnote">Only chart state is shared (symbol, timeframe, indicators, drawings, analysis, voice captions), end-to-end encrypted with the pairing secret – never your xAI key. The code works only while this screen is open.</small>
+</div></div>
+<button id="kioskOff" title="Show toolbars (K)">☰</button>
 <div id="tip"></div>
-<script src="analysis.js?v=8"></script>
-<script src="app.js?v=8"></script>
-<script src="voice.js?v=8"></script>
+<script src="analysis.js?v=9"></script>
+<script src="app.js?v=9"></script>
+<script src="voice.js?v=9"></script>
+<script src="vendor/qrcode.js?v=1"></script>
+<script src="vendor/peerjs.min.js?v=1.5.4"></script>
+<script src="sync.js?v=9"></script>
 </body>
 </html>

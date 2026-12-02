@@ -12,7 +12,7 @@ const RANGES = [['1D','5m',86400],['5D','15m',5*86400],['1M','1h',30*86400],['3M
 const UP = '#089981', DOWN = '#f23645', BLUE = '#2962ff';
 const COLORS = ['#2962ff','#f23645','#089981','#ff9800','#ffeb3b','#9c27b0','#00bcd4','#ffffff'];
 const LS = { sym:'tvc3_sym', tf:'tvc3_tf', type:'tvc3_type', ind:'tvc3_ind', magnet:'tvc3_magnet', watch:'tvc3_watch', panel:'tvc3_panel', style:'tvc3_style', draw:'tvc3_drawings_' };
-const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (_e) { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { flash('Could not save (browser storage full or blocked)'); } };
 
 const S = {
@@ -27,6 +27,12 @@ const S = {
 };
 if (!S.sym) S.sym = 'BTCUSDT';
 if (!TFS.find(t => t[0] === S.tf)) S.tf = '1h';
+// layout mode: normal | display (TV) | remote (phone). ?mode=… overrides and is remembered.
+const MODE = (() => { const q = new URLSearchParams(location.search).get('mode'); if (q && /^(normal|display|remote)$/.test(q)) lsSet('tvc3_mode', q); const m = q || lsGet('tvc3_mode', 'normal'); return /^(display|remote)$/.test(m) ? m : 'normal'; })();
+document.body.classList.add('mode-' + MODE);
+// change notifications for the sync layer (sync.js)
+const bus = new EventTarget(); let quiet = 0;
+const emit = k => { if (!quiet) bus.dispatchEvent(new CustomEvent(k)); };
 const tfSec = () => TFS.find(t => t[0] === S.tf)[2];
 const tfApi = () => TFS.find(t => t[0] === S.tf)[1];
 
@@ -37,7 +43,7 @@ const fFull = dtf({ weekday: 'short', day: '2-digit', month: 'short', year: '2-d
 const fDate = dtf({ weekday: 'short', day: '2-digit', month: 'short', year: '2-digit' });
 const fClock = dtf({ hour: '2-digit', minute: '2-digit', second: '2-digit' });
 function digits(v) { v = Math.abs(v); return v >= 1000 ? 2 : v >= 10 ? 3 : v >= 1 ? 4 : v >= 0.01 ? 5 : 8; }
-const fp = (v, d) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d ?? digits(v), maximumFractionDigits: d ?? digits(v) });
+const fp = (v, d) => v == null || !isFinite(v) ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d != null ? d : digits(v), maximumFractionDigits: d != null ? d : digits(v) });
 const fvol = v => v >= 1e9 ? (v / 1e9).toFixed(2) + 'B' : v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e3 ? (v / 1e3).toFixed(2) + 'K' : (+v).toFixed(2);
 const timeLabel = t => (tfSec() >= 86400 ? fDate : fFull).format(new Date(t * 1000));
 
@@ -139,7 +145,7 @@ function layoutPanes() {
 function toggleInd(k, on) {
   if (on === undefined) on = !S.ind.has(k);
   on ? S.ind.add(k) : S.ind.delete(k);
-  lsSet(LS.ind, [...S.ind]);
+  lsSet(LS.ind, [...S.ind]); emit('view');
   layoutPanes(); applyIndicators(true); renderLegend(); renderIndList();
 }
 // keep panes' time scales in sync
@@ -208,9 +214,9 @@ async function loadMore() {
     S.candles = older.concat(S.candles); reindex();
     series.setData(mainData()); applyIndicators(true);
     setAllRanges({ from: r.from + older.length, to: r.to + older.length });
-  } catch { /* keep the data we have */ } finally { S.loadingMore = false; }
+  } catch (_e) { /* keep the data we have */ } finally { S.loadingMore = false; }
 }
-function closeWs() { if (S.ws) { S.ws.onclose = S.ws.onerror = S.ws.onmessage = null; try { S.ws.close(); } catch {} S.ws = null; } clearTimeout(S.wsTimer); }
+function closeWs() { if (S.ws) { S.ws.onclose = S.ws.onerror = S.ws.onmessage = null; try { S.ws.close(); } catch (_e) {} S.ws = null; } clearTimeout(S.wsTimer); }
 function connectWs() {
   const gen = S.gen, ws = new WebSocket(WSS[S.wsTry % WSS.length] + S.sym.toLowerCase() + '@kline_' + tfApi());
   S.ws = ws; setStatus('', 'connecting…');
@@ -224,7 +230,7 @@ function connectWs() {
     series.update(mainLast()); applyIndicators(false); updateHeader(); if (hoverT == null) renderLegend();
   };
   ws.onclose = () => { if (gen !== S.gen) return; setStatus('err', 'reconnecting…'); S.wsTry++; S.wsTimer = setTimeout(() => { if (gen === S.gen) resync().then(connectWs); }, Math.min(1000 * S.wsTry, 8000)); };
-  ws.onerror = () => { try { ws.close(); } catch {} };
+  ws.onerror = () => { try { ws.close(); } catch (_e) {} };
 }
 async function resync() {
   try {
@@ -232,10 +238,10 @@ async function resync() {
     const d = S.candles; let lastT = d.length ? d[d.length - 1].time : 0;
     for (const c of rows) { if (c.time === lastT) d[d.length - 1] = c; else if (c.time > lastT) { d.push(c); lastT = c.time; } }
     reindex(); series.setData(mainData()); applyIndicators(true);
-  } catch {}
+  } catch (_e) {}
 }
 let t24 = null;
-async function refresh24h() { try { const s = S.sym, j = await rest('/api/v3/ticker/24hr?symbol=' + s); if (s === S.sym) { t24 = j; updateHeader(); } } catch {} }
+async function refresh24h() { try { const s = S.sym, j = await rest('/api/v3/ticker/24hr?symbol=' + s); if (s === S.sym) { t24 = j; updateHeader(); } } catch (_e) {} }
 setInterval(refresh24h, 30000);
 function updateHeader() {
   const l = S.candles[S.candles.length - 1]; if (!l) return;
@@ -263,7 +269,7 @@ function renderLegend() {
 document.addEventListener('click', e => { const b = e.target.closest('[data-rm]'); if (b) toggleInd(b.dataset.rm, false); });
 function onCross(p) { const t = p && p.time != null && p.point ? p.time : null; if (t !== hoverT) { hoverT = t; renderLegend(); } }
 main.subscribeCrosshairMove(onCross);
-function mirror(src, targets) { src.subscribeCrosshairMove(p => { for (const [ch, s] of targets) { try { if (p.time != null && p.point) ch.setCrosshairPosition(NaN, p.time, s()); else ch.clearCrosshairPosition(); } catch {} } if (src !== main) onCross(p); }); }
+function mirror(src, targets) { src.subscribeCrosshairMove(p => { for (const [ch, s] of targets) { try { if (p.time != null && p.point) ch.setCrosshairPosition(NaN, p.time, s()); else ch.clearCrosshairPosition(); } catch (_e) {} } if (src !== main) onCross(p); }); }
 mirror(main, [[rsiC, () => rsiS], [macdC, () => macdL]]);
 mirror(rsiC, [[main, () => series], [macdC, () => macdL]]);
 mirror(macdC, [[main, () => series], [rsiC, () => rsiS]]);
@@ -363,7 +369,7 @@ const validPt = p => p && isFinite(p.t) && isFinite(p.p);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 function sanitize(arr) { return Array.isArray(arr) ? arr.filter(d => d && NEED[d.type] && Array.isArray(d.pts) && d.pts.length === NEED[d.type] && d.pts.every(validPt)).map(d => { const o = { id: String(d.id || uid()), type: d.type, pts: d.pts.map(p => ({ t: +p.t, p: +p.p })), color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : BLUE, width: Math.min(4, Math.max(1, +d.width || 2)), dash: d.dash ? 1 : 0 }; if (typeof d.text === 'string') o.text = d.text.slice(0, 200); o.source = d.source === 'ai' ? 'ai' : 'user'; if (typeof d.group === 'string' && d.group) o.group = d.group.slice(0, 40); if (d.box) o.box = 1; if (d.dy) o.dy = Math.max(-80, Math.min(80, Math.round(+d.dy) || 0)); return o; }) : []; }
 function loadDrawings() { S.drawings = sanitize(lsGet(dkey(S.sym), [])); S.undo = []; S.redo = []; S.sel = null; S.draft = null; S.drag = null; updateSelbar(); }
-function save() { lsSet(dkey(S.sym), S.drawings); markFindings(); }
+function save() { lsSet(dkey(S.sym), S.drawings); markFindings(); emit('drawings'); }
 const snap = () => JSON.stringify(S.drawings);
 function mutate(fn) { const before = snap(); fn(); if (snap() !== before) { S.undo.push(before); if (S.undo.length > 200) S.undo.shift(); S.redo = []; save(); } updateSelbar(); }
 function undo() { if (!S.undo.length) return; S.redo.push(snap()); S.drawings = JSON.parse(S.undo.pop()); if (!getSel()) S.sel = null; save(); updateSelbar(); }
@@ -536,7 +542,7 @@ wrap.addEventListener('pointerdown', e => {
       if (!S.locked) { S.drag = { id: h.d.id, handle: h.handle, sx: p.x, sy: p.y, orig: h.d.pts.map(toXY), before: snap(), moved: false }; chartInput(false); }
     } else if (S.sel) select(null);
   }
-  if (own) { e.preventDefault(); gesture = { x: p.x, y: p.y, touch }; try { wrap.setPointerCapture(e.pointerId); } catch {} }
+  if (own) { e.preventDefault(); gesture = { x: p.x, y: p.y, touch }; try { wrap.setPointerCapture(e.pointerId); } catch (_e) {} }
 }, true);
 wrap.addEventListener('pointermove', e => {
   const p = local(e);
@@ -689,10 +695,12 @@ $('indList').addEventListener('click', e => { const r = e.target.closest('.it');
 $('tfs').innerHTML = TFS.map(t => `<button class="tb" data-tf="${t[0]}">${t[0]}</button>`).join('');
 $('tfs').addEventListener('click', e => { const b = e.target.closest('[data-tf]'); if (b) setTf(b.dataset.tf); });
 function setTf(tf) { if (tf === S.tf && S.candles.length) return Promise.resolve(); S.tf = tf; lsSet(LS.tf, tf); syncTop(); return load(); }
-$('ctype').value = S.type; $('ctype').onchange = e => { S.type = e.target.value; lsSet(LS.type, S.type); makeMainSeries(); };
+$('ctype').value = S.type; $('ctype').onchange = e => setType(e.target.value);
+function setType(t) { if (!t || t === S.type) return; S.type = t; $('ctype').value = t; lsSet(LS.type, S.type); makeMainSeries(); emit('view'); }
 $('ranges').innerHTML = RANGES.map(r => `<button class="tb" data-range="${r[0]}">${r[0]}</button>`).join('');
 $('ranges').addEventListener('click', e => { const b = e.target.closest('[data-range]'); if (!b) return; const r = RANGES.find(x => x[0] === b.dataset.range); S.pendingRange = r[2]; S.tf = r[1]; lsSet(LS.tf, S.tf); syncTop(); load(); });
 function syncTop() {
+  emit('view');
   document.querySelectorAll('[data-tf]').forEach(b => b.classList.toggle('on', b.dataset.tf === S.tf));
   $('symTxt').textContent = S.sym; $('widgetLink').href = 'widget.html?symbol=BINANCE:' + S.sym;
   markWatch();
@@ -758,8 +766,8 @@ function toSec(v) {
 }
 function toPt(o, name) {
   if (!o || typeof o !== 'object') throw new Error(`Missing point "${name}" ({time, price})`);
-  const p = +(o.price ?? o.p); if (!isFinite(p)) throw new Error(`Point "${name}" needs a numeric price`);
-  return { t: toSec(o.time ?? o.t), p };
+  const p = +(o.price != null ? o.price : o.p); if (!isFinite(p)) throw new Error(`Point "${name}" needs a numeric price`);
+  return { t: toSec(o.time != null ? o.time : o.t), p };
 }
 function addShape(type, pts, o = {}) {
   if (!S.candles.length) throw new Error('No market data loaded yet');
@@ -819,7 +827,7 @@ function analysisKinds(c) {
 const akey = s => 'tvc3_analysis_' + s;
 let F = null; // findings for the current symbol: {sym, meta:{kind:{tf,at,price}}, res:{sr,trendlines,channels,patterns,elliott}}
 function loadFindings() { const f = lsGet(akey(S.sym), null); F = f && f.sym === S.sym && f.res ? f : { sym: S.sym, meta: {}, res: {} }; }
-function saveFindings() { lsSet(akey(S.sym), F); }
+function saveFindings() { lsSet(akey(S.sym), F); emit('findings'); }
 function anCandles() {
   if (!window.TVAnalysis) throw new Error('Analysis engine (analysis.js) not loaded');
   if (S.candles.length < 50) throw new Error('Not enough live market data loaded for analysis');
@@ -933,7 +941,7 @@ function renderFindings() {
 }
 function markFindings() { const box = $('anList'); if (!box) return; const have = new Set(S.drawings.map(d => d.group).filter(Boolean)); box.querySelectorAll('.anIt').forEach(el => { el.classList.toggle('gone', !!el.dataset.g && !have.has(el.dataset.g)); el.classList.toggle('on', !!S.hl && el.dataset.g === S.hl); }); }
 function highlight(group, t0, t1) {
-  S.hl = S.hl === group ? null : group; markFindings();
+  S.hl = S.hl === group ? null : group; markFindings(); emit('hl');
   if (S.hl && t0 != null && S.candles.length) { const l0 = timeToLogical(t0), l1 = Math.max(timeToLogical(t1), S.candles.length - 1), pad = Math.max(8, (l1 - l0) * 0.15); setAllRanges({ from: l0 - pad, to: l1 + pad * 1.6 }); }
   return S.hl;
 }
@@ -1081,13 +1089,44 @@ cmd.addEventListener('keydown', async e => {
 let cmdChain = Promise.resolve();
 // on phones the command box gets its own full-width row under the chart
 const mq = matchMedia('(max-width: 860px)'), cmdHome = cmd.parentNode, cmdNext = cmd.nextSibling;
-function placeCmd() { if (mq.matches) $('cmdRow').insertBefore(cmd, $('cmdRow').firstChild); else cmdHome.insertBefore(cmd, cmdNext); }
+function placeCmd() { if (MODE === 'remote' && $('rCmd')) $('rCmd').appendChild(cmd); else if (mq.matches) $('cmdRow').insertBefore(cmd, $('cmdRow').firstChild); else cmdHome.insertBefore(cmd, cmdNext); }
 placeCmd(); mq.addEventListener('change', placeCmd);
 cmd.addEventListener('input', () => cmd.classList.remove('bad'));
 document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.matches('input,textarea,select')) { e.preventDefault(); e.stopImmediatePropagation(); cmd.focus(); } }, true);
 
 // ---------- start ----------
 makeMainSeries(); loadDrawings(); loadFindings(); renderFindings(); syncTop(); syncTools(); layoutPanes(); renderWatch(); load();
+
+// internal API for sync.js (phone ↔ TV). Applying remote state never re-broadcasts it.
+function transformStacks(fn) { const t = a => a.map(x => JSON.stringify(fn(JSON.parse(x)))); S.undo = t(S.undo); S.redo = t(S.redo); }
+window.__tvcApi = {
+  S, MODE, bus, akey, dkey, sanitize, lsGet, lsSet,
+  // put one drawing (or delete when d is null) for any symbol, also inside the undo/redo history
+  applyDrawingOps(sym, ops) {
+    const edit = arr => { for (const o of ops) { const i = arr.findIndex(x => x.id === o.id); if (o.d) { const v = sanitize([o.d])[0]; if (!v) continue; if (i >= 0) arr[i] = v; else arr.push(v); } else if (i >= 0) arr.splice(i, 1); } return arr; };
+    quiet++;
+    try {
+      if (sym === S.sym) { S.drawings = edit(S.drawings.slice()); transformStacks(edit); if (!getSel()) S.sel = null; if (S.drag && !S.drawings.some(d => d.id === S.drag.id)) S.drag = null; lsSet(dkey(S.sym), S.drawings); markFindings(); updateSelbar(); }
+      else lsSet(dkey(sym), sanitize(edit(sanitize(lsGet(dkey(sym), [])))));
+    } finally { quiet--; }
+  },
+  applyFindings(sym, f) { quiet++; try { lsSet(akey(sym), f); if (sym === S.sym) { loadFindings(); renderFindings(); } } finally { quiet--; } },
+  applyHighlight(sym, g) { if (sym !== S.sym) return; quiet++; try { S.hl = g || null; markFindings(); } finally { quiet--; } },
+  view: () => ({ sym: S.sym, tf: S.tf, type: S.type, ind: [...S.ind].sort() }),
+  async applyView(v) {
+    let p = null; quiet++;
+    try {
+      if (v.type && v.type !== S.type) { S.type = v.type; $('ctype').value = v.type; lsSet(LS.type, v.type); makeMainSeries(); }
+      if (Array.isArray(v.ind)) { const want = new Set(v.ind.filter(k => IND[k])); for (const k of [...S.ind]) if (!want.has(k)) toggleInd(k, false); for (const k of want) if (!S.ind.has(k)) toggleInd(k, true); }
+      const tfOk = v.tf && TFS.find(t => t[0] === v.tf);
+      if (v.sym && v.sym !== S.sym) { if (tfOk && v.tf !== S.tf) { S.tf = v.tf; lsSet(LS.tf, v.tf); } p = setSymbol(v.sym); }
+      else if (tfOk && v.tf !== S.tf) p = setTf(v.tf);
+    } finally { quiet--; }
+    if (p) await p;
+  },
+  setChartFont(px) { charts.forEach(c => c.applyOptions({ layout: { fontSize: px } })); },
+  setType, flash
+};
 
 // read-only helpers for automated tests
 window.__tvc = { S, F: () => F, toXY, fromXY, paneW, paneH, exportJSON, ts: () => ts(), series: () => series };

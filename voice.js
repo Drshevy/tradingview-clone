@@ -10,7 +10,7 @@
 'use strict';
 const XAI = 'https://api.x.ai/v1', MODEL = 'grok-voice-latest', RATE = 24000;
 const LSK = { key: 'tvc3_xai_key', lang: 'tvc3_voice_lang', voice: 'tvc3_voice_name' };
-const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { } } };
+const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (_e) { return d; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_e) { } } };
 const cfg = { WebSocket: window.WebSocket, fetch: (...a) => window.fetch(...a), maxToolRounds: 8 };
 
 // ---------------------------------------------------------------- tools
@@ -76,7 +76,7 @@ async function runTool(name, argsJson) {
   if (!T) return { ok: false, error: 'chart not ready' };
   if (!def) return { ok: false, error: `unknown tool ${name}` };
   let args = {};
-  try { args = argsJson ? (typeof argsJson === 'string' ? JSON.parse(argsJson) : argsJson) : {}; } catch { return { ok: false, error: 'arguments were not valid JSON' }; }
+  try { args = argsJson ? (typeof argsJson === 'string' ? JSON.parse(argsJson) : argsJson) : {}; } catch (_e) { return { ok: false, error: 'arguments were not valid JSON' }; }
   try { const r = await def[3](T, args || {}); return { ok: true, result: compactResult(name, r) }; }
   catch (e) { return { ok: false, error: String(e && e.message || e) }; }
 }
@@ -116,7 +116,7 @@ class Mic {
   async start() {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('This browser has no microphone access (needs HTTPS and a browser with getUserMedia)');
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
-    try { this.ctx = new AudioContext({ sampleRate: RATE }); } catch { this.ctx = new AudioContext(); }
+    try { this.ctx = new AudioContext({ sampleRate: RATE }); } catch (_e) { this.ctx = new AudioContext(); }
     await this.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })));
     const src = this.ctx.createMediaStreamSource(this.stream);
     this.node = new AudioWorkletNode(this.ctx, 'tvc-mic');
@@ -124,11 +124,11 @@ class Mic {
     src.connect(this.node);
   }
   flush() { if (!this.len || !this.ctx) return; const f = new Float32Array(this.len); let o = 0; for (const b of this.buf) { f.set(b, o); o += b.length; } this.buf = []; this.len = 0; this.onChunk(floatToPcm16(f, this.ctx.sampleRate)); }
-  stop() { try { this.flush(); } catch { } if (this.stream) this.stream.getTracks().forEach(t => t.stop()); if (this.ctx) this.ctx.close().catch(() => { }); if (this.node) this.node.port.onmessage = null; this.ctx = this.stream = this.node = null; this.buf = []; this.len = 0; }
+  stop() { try { this.flush(); } catch (_e) { } if (this.stream) this.stream.getTracks().forEach(t => t.stop()); if (this.ctx) this.ctx.close().catch(() => { }); if (this.node) this.node.port.onmessage = null; this.ctx = this.stream = this.node = null; this.buf = []; this.len = 0; }
 }
 class Player {
   constructor() { this.ctx = null; this.t = 0; this.srcs = new Set(); this.onIdle = null; }
-  ensure() { if (!this.ctx) { try { this.ctx = new AudioContext({ sampleRate: RATE }); } catch { this.ctx = new AudioContext(); } } if (this.ctx.state === 'suspended') this.ctx.resume(); return this.ctx; }
+  ensure() { if (!this.ctx) { try { this.ctx = new AudioContext({ sampleRate: RATE }); } catch (_e) { this.ctx = new AudioContext(); } } if (this.ctx.state === 'suspended') this.ctx.resume(); return this.ctx; }
   push(b64) {
     const ctx = this.ensure(), u8 = bytesFromB64(b64), pcm = new Int16Array(u8.buffer, 0, u8.length >> 1); if (!pcm.length) return;
     const buf = ctx.createBuffer(1, pcm.length, RATE), ch = buf.getChannelData(0); for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
@@ -137,7 +137,7 @@ class Player {
     this.srcs.add(s); s.onended = () => { this.srcs.delete(s); if (!this.srcs.size && this.onIdle) this.onIdle(); };
   }
   get playing() { return this.srcs.size > 0; }
-  stop() { for (const s of this.srcs) { try { s.onended = null; s.stop(); } catch { } } this.srcs.clear(); this.t = 0; }
+  stop() { for (const s of this.srcs) { try { s.onended = null; s.stop(); } catch (_e) { } } this.srcs.clear(); this.t = 0; }
 }
 
 // ---------------------------------------------------------------- Grok realtime session
@@ -173,7 +173,7 @@ class GrokVoice {
     return this.ready;
   }
   send(o) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
-  close() { this.stopMic(); if (this.ws) try { this.ws.close(); } catch { } this.ws = null; this.ready = null; }
+  close() { this.stopMic(); if (this.ws) try { this.ws.close(); } catch (_e) { } this.ws = null; this.ready = null; }
   bargeIn() { if (this.player.playing) this.player.stop(); if (this.respActive) this.send({ type: 'response.cancel' }); }
   async startTalk() {
     this.bargeIn(); this.userText = ''; this.botText = ''; this.sent = 0; const pending = this._pending = [];
@@ -191,9 +191,9 @@ class GrokVoice {
   }
   stopMic() { clearTimeout(this._micOff); if (this.mic) { this.mic.stop(); this.mic = null; } }
   async stopTalk() {
-    if (this.mic) { try { this.mic.flush(); } catch { } } this.capturing = false;
+    if (this.mic) { try { this.mic.flush(); } catch (_e) { } } this.capturing = false;
     clearTimeout(this._micOff); this._micOff = setTimeout(() => this.stopMic(), 30000);
-    try { await this.ready; } catch { return; }
+    try { await this.ready; } catch (_e) { return; }
     while (this._pending && this._pending.length) this.send(this._pending.shift());
     if (this.sent < RATE * 0.25) { this.send({ type: 'input_audio_buffer.clear' }); this.set('idle', 'Too short – hold the mic while you speak'); return; }
     this.rounds = 0; this.send({ type: 'input_audio_buffer.commit' }); this.send({ type: 'response.create' }); this.set('thinking');
@@ -238,7 +238,7 @@ const SR = () => window.SpeechRecognition || window.webkitSpeechRecognition;
 const hasHeb = s => /[\u0590-\u05FF]/.test(s);
 function speak(text, lang) {
   if (!window.speechSynthesis || !text) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = lang; const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith(lang.slice(0, 2))); if (v) u.voice = v; u.rate = 1.05; speechSynthesis.speak(u); } catch { }
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = lang; const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith(lang.slice(0, 2))); if (v) u.voice = v; u.rate = 1.05; speechSynthesis.speak(u); } catch (_e) { }
 }
 function spokenReply(text, r) {
   const he = hasHeb(text);
@@ -261,7 +261,7 @@ class WebSpeech {
     rec.onend = () => { if (this.rec === rec) { this.rec = null; this.done(); } };
     this.state = 'listening'; this.ui.state('listening'); rec.start();
   }
-  stopTalk() { if (this.rec) { try { this.rec.stop(); } catch { this.rec = null; this.done(); } } }
+  stopTalk() { if (this.rec) { try { this.rec.stop(); } catch (_e) { this.rec = null; this.done(); } } }
   async done() {
     const text = (this.final + ' ' + this.interim).trim();
     if (!text) { this.state = 'idle'; this.ui.state('idle', 'Did not catch that'); return; }
@@ -281,7 +281,14 @@ class WebSpeech {
 // ---------------------------------------------------------------- UI
 const $ = id => document.getElementById(id);
 const LABEL = { idle: 'Hold to talk (or hold Space)', connecting: 'Connecting to Grok…', listening: 'Listening… release to send', thinking: 'Thinking…', speaking: 'Speaking… tap to interrupt', error: 'Voice error' };
-let capT = null;
+let capT = null, fwdT = null, applyingRemote = false;
+// forward caption/state snapshots to paired screens (sync.js), coalesced so streaming text stays light
+function forward() { if (applyingRemote) return; clearTimeout(fwdT); fwdT = setTimeout(() => { const c = $('vcap'); if (!c) return; window.dispatchEvent(new CustomEvent('tvc:voice', { detail: { on: c.classList.contains('on'), state: c.dataset.state || 'idle', st: $('vstate').textContent, user: $('vuser').textContent, bot: $('vbot').textContent, tools: $('vtools').textContent } })); }, 300); }
+function showRemote(e) {
+  const c = $('vcap'); if (!c || !e) return; applyingRemote = true;
+  try { c.dataset.state = e.state; $('vstate').textContent = (e.st || '') + ' · phone'; $('vuser').textContent = e.user || ''; $('vbot').textContent = e.bot || ''; $('vtools').textContent = e.tools || ''; c.classList.toggle('on', !!e.on); clearTimeout(capT); if (e.state === 'idle') capT = setTimeout(() => c.classList.remove('on'), 6000); }
+  finally { applyingRemote = false; }
+}
 const ui = {
   state(s, extra) {
     document.querySelectorAll('.micBtn').forEach(b => { b.dataset.state = s; b.title = (extra && s === 'error' ? extra : LABEL[s]) + (hasKey() ? ' · Grok voice' : ' · browser speech'); });
@@ -291,6 +298,7 @@ const ui = {
     if (extra && s !== 'error') ui.caption({ note: extra });
     if (s !== 'idle') { c.classList.add('on'); clearTimeout(capT); } else { clearTimeout(capT); capT = setTimeout(() => c.classList.remove('on'), 6000); }
     if (s === 'error') { clearTimeout(capT); capT = setTimeout(() => c.classList.remove('on'), 8000); }
+    forward();
   },
   caption(o) {
     const c = $('vcap'); if (!c) return; c.classList.add('on');
@@ -299,6 +307,7 @@ const ui = {
     if (o.tool) $('vtools').textContent = ($('vtools').textContent ? $('vtools').textContent + ' · ' : '⚙ ') + o.tool;
     if (o.error) $('vtools').textContent = '⚠ ' + o.error;
     if (o.note) $('vtools').textContent = o.note;
+    forward();
   }
 };
 const hasKey = () => !!ls.get(LSK.key, '');
@@ -338,7 +347,7 @@ async function testKey() {
   try {
     await grok.token(k);
     let voices = '';
-    try { const r = await cfg.fetch(XAI + '/tts/voices', { headers: { Authorization: 'Bearer ' + k } }); if (r.ok) { const j = await r.json(); const list = (j.voices || j.data || []).map(v => v.voice_id || v.id || v.name).filter(Boolean); if (list.length) { $('vVoices').innerHTML = list.map(v => `<option value="${String(v).replace(/"/g, '')}">`).join(''); voices = ` Voices: ${list.slice(0, 12).join(', ')}.`; } } } catch { }
+    try { const r = await cfg.fetch(XAI + '/tts/voices', { headers: { Authorization: 'Bearer ' + k } }); if (r.ok) { const j = await r.json(); const list = (j.voices || j.data || []).map(v => v.voice_id || v.id || v.name).filter(Boolean); if (list.length) { $('vVoices').innerHTML = list.map(v => `<option value="${String(v).replace(/"/g, '')}">`).join(''); voices = ` Voices: ${list.slice(0, 12).join(', ')}.`; } } } catch (_e) { }
     out.textContent = '✓ Key works – a short-lived voice token was created.' + voices + ' Press Save.';
   } catch (e) { out.textContent = '✗ ' + e.message; }
 }
@@ -352,5 +361,5 @@ if ($('setBtn')) {
 }
 ui.state('idle');
 
-window.TVVoice = { config: cfg, TOOLS, toolSchemas, runTool, compactResult, instructions, grok, web, engine, start, stop, speak, spokenReply, hasKey, ask: text => grok.ask(text), floatToPcm16, b64FromBytes, MODEL };
+window.TVVoice = { showRemote, _ui: ui, config: cfg, TOOLS, toolSchemas, runTool, compactResult, instructions, grok, web, engine, start, stop, speak, spokenReply, hasKey, ask: text => grok.ask(text), floatToPcm16, b64FromBytes, MODEL };
 })();

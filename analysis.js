@@ -133,7 +133,7 @@ function trendlines(c, opts = {}) {
       const touches = touchPts.length; if (touches < 2) continue;
       const span = (broken < 0 ? n - 1 : broken) - a.i, lastTouch = Math.max(...touchPts.map(p => p.i));
       const distNow = Math.abs(lineAt(a, b, n - 1) - c[n - 1].close) / A;
-      if (distNow > (opts.maxDistATR ?? 6) || lastTouch < n * 0.5) continue; // only lines still relevant to current price
+      if (distNow > (opts.maxDistATR != null ? opts.maxDistATR : 6) || lastTouch < n * 0.5) continue; // only lines still relevant to current price
       const recency = Math.exp(-(n - 1 - lastTouch) / (n * 0.3));
       const score = clamp(Math.round(touches * 20 + Math.min(25, 50 * span / n) + 20 * recency + 10 * (1 - distNow / 6) - (broken >= 0 ? 35 : 0) - (touches === 2 ? 10 : 0)), 0, 100);
       cand.push({ type, a, b, touches, score, broken, slope: (b.p - a.p) / (b.i - a.i), lastTouch });
@@ -334,7 +334,7 @@ function patterns(c, opts = {}) {
     const overl = keep.some(k => k.type === p.type && Math.min(k.endIndex, p.endIndex) - Math.max(k.startIndex, p.startIndex) > 0.4 * (p.endIndex - p.startIndex));
     const clash = keep.some(k => ['bullFlag', 'bearFlag'].includes(p.type) === ['bullFlag', 'bearFlag'].includes(k.type) && Math.min(k.endIndex, p.endIndex) - Math.max(k.startIndex, p.startIndex) > 0.7 * (p.endIndex - p.startIndex) && k.bias !== p.bias && k.bias !== 'neutral' && p.bias !== 'neutral' && k.confidence - p.confidence > 0);
     if (overl || clash) continue;
-    if (p.confidence < (opts.minConfidence ?? 45)) continue;
+    if (p.confidence < (opts.minConfidence != null ? opts.minConfidence : 45)) continue;
     keep.push(p);
   }
   return { kind: 'patterns', atr: atr[n - 1], patterns: keep.slice(0, opts.max || 4) };
