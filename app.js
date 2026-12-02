@@ -782,6 +782,16 @@ function addShape(type, pts, o = {}) {
   mutate(() => S.drawings.push(d));
   return d.id;
 }
+// most recent significant swing (from the analysis engine's zigzag pivots) – anchors for an automatic Fibonacci
+function recentSwing() {
+  const c = anCandles(), TA = window.TVAnalysis, atr = TA.atrSeries(c), a = atr[atr.length - 1];
+  for (const mult of [3, 1.5]) {
+    const piv = TA.zigzag(c, mult, atr);
+    for (let k = piv.length - 1; k >= 1; k--) { const p0 = piv[k - 1], p1 = piv[k]; if (Math.abs(p1.p - p0.p) >= 4 * a) return { pts: { from: { time: p0.t, price: p0.p }, to: { time: p1.t, price: p1.p } }, from: p0, to: p1 }; }
+  }
+  const hi = c.reduce((m, x, i) => x.high > c[m].high ? i : m, 0), lo = c.reduce((m, x, i) => x.low < c[m].low ? i : m, 0);
+  return { pts: { from: { time: c[lo].time, price: c[lo].low }, to: { time: c[hi].time, price: c[hi].high } } };
+}
 const chartTools = {
   version: 1,
   getState: () => ({ symbol: S.sym, timeframe: S.tf, indicators: [...S.ind], lastPrice: S.candles.length ? S.candles[S.candles.length - 1].close : null, drawings: S.drawings.length, live: $('dot').className === 'live' }),
@@ -799,7 +809,7 @@ const chartTools = {
   drawHorizontalRay: o => addShape('hray', [toPt({ time: o.time, price: o.price }, 'price')], o),
   drawVertical: o => addShape('vline', [{ t: toSec(o.time), p: S.candles.length ? S.candles[S.candles.length - 1].close : 0 }], o),
   drawRect: o => addShape('rect', [toPt(o.from, 'from'), toPt(o.to, 'to')], o),
-  drawFib: o => addShape('fib', [toPt(o.from, 'from'), toPt(o.to, 'to')], Object.assign({}, o, { width: 1 })),
+  drawFib: o => { o = o || {}; if (!o.from || !o.to) { const sw = recentSwing(); o = Object.assign({}, o, sw.pts); const id = addShape('fib', [toPt(o.from, 'from'), toPt(o.to, 'to')], Object.assign({}, o, { width: 1 })); return id; } return addShape('fib', [toPt(o.from, 'from'), toPt(o.to, 'to')], Object.assign({}, o, { width: 1 })); },
   drawMeasure: o => addShape('measure', [toPt(o.from, 'from'), toPt(o.to, 'to')], Object.assign({}, o, { width: 1 })),
   drawText: o => { if (!o.text) throw new Error('drawText needs text'); return addShape('text', [toPt({ time: o.time, price: o.price }, 'at')], o); },
   drawChannel: o => { const a = toPt(o.from, 'from'), b = toPt(o.to, 'to'); const c = o.through ? toPt(o.through, 'through') : { t: a.t, p: a.p + (+o.offset || 0) }; if (!o.through && !isFinite(+o.offset)) throw new Error('drawChannel needs "through" point or numeric "offset"'); return addShape('channel', [a, b, c], o); },
@@ -1032,6 +1042,7 @@ function parseNum(t) { const m = String(t).replace(/,/g, '').match(/^\$?(\d+(?:\
 function parseCommand(text) {
   const actions = [];
   let src = String(text || '').toLowerCase().trim();
+  if (window.TVHeb) src = window.TVHeb.canon(src).replace(/(^|\s)(?:draw|plot)(?=\s|$)/g, '$1');
   if (!src) return actions;
   src = src.replace(/(\d+)\s+(m|min|mins|minutes?|h|hr|hrs|hours?|d|day|days|w|weeks?|דקה|דקות|שעה|שעות|יום|ימים|שבוע)(?=\s|$|,)/g, '$1$2')
            .replace(/(^|\s)[והל](?=[a-z])/g, '$1');
@@ -1051,9 +1062,11 @@ function parseCommand(text) {
       const num = toks.map(parseNum).find(n => n != null && n > 0);
       if (num != null) { const lab = /(support|תמיכה)/.test(c) ? 'Support' : /(resistance|התנגדות)/.test(c) ? 'Resistance' : null; actions.push({ fn: 'drawHorizontal', args: [{ price: num, color: lab === 'Support' ? '#089981' : lab === 'Resistance' ? '#f23645' : '#ff9800', source: 'ai' }] }); continue; }
     }
+    const wantFib = /(fib|phib|פיבו)/.test(c);
+    if (wantFib) actions.push({ fn: 'drawFib', args: [{}] });
     const an = analysisKinds(c);
     if (an.length) { for (const fn of an) actions.push({ fn, args: [{}] }); if (!toks.some(t => tfToken(t) || symToken(t) || IND_WORDS.some(([r]) => r.test(t)))) continue; }
-    let used = an.length > 0;
+    let used = an.length > 0 || wantFib;
     for (let i = 0; i < toks.length; i++) {
       const t = toks[i];
       if (ADD_RE.test(t)) { verb = 'add'; continue; }
@@ -1089,7 +1102,7 @@ async function runCommand(text) {
   }
   const ok = out.every(r => r.ok);
   if (out.some(r => r.ok && (AN_FNS.includes(r.action.fn) || /^clearAnalysis/.test(r.action.fn)))) setTab('an');
-  const describe = r => r.ok ? ({ addIndicator: `+ ${IND[r.result] ? IND[r.result].name : r.result}`, removeIndicator: `− ${IND[r.result] ? IND[r.result].name : r.result}`, setSymbol: r.result, setTimeframe: r.result, clearDrawings: `cleared ${r.result} drawing(s)`, ...Object.fromEntries(AN_FNS.map(f => [f, r.result && r.result.message])), ...Object.fromEntries(['clearAnalysis', ...Object.keys(RES_KEY).map(k => 'clearAnalysis:' + k)].map(f => [f, r.result && r.result.message])), drawHorizontal: `line at ${fp(r.action.args[0].price)}`, undo: 'undo', redo: 'redo', snapshot: 'snapshot saved' }[r.action.fn] || r.action.fn) : '⚠ ' + r.error;
+  const describe = r => r.ok ? ({ addIndicator: `+ ${IND[r.result] ? IND[r.result].name : r.result}`, removeIndicator: `− ${IND[r.result] ? IND[r.result].name : r.result}`, setSymbol: r.result, setTimeframe: r.result, clearDrawings: `cleared ${r.result} drawing(s)`, ...Object.fromEntries(AN_FNS.map(f => [f, r.result && r.result.message])), ...Object.fromEntries(['clearAnalysis', ...Object.keys(RES_KEY).map(k => 'clearAnalysis:' + k)].map(f => [f, r.result && r.result.message])), drawHorizontal: `line at ${fp(r.action.args[0].price)}`, drawFib: 'Fibonacci drawn on the latest swing', undo: 'undo', redo: 'redo', snapshot: 'snapshot saved' }[r.action.fn] || r.action.fn) : '⚠ ' + r.error;
   const message = out.map(r => describe(Object.assign({}, r, { result: r.result }))).join(' · ');
   return { ok, results: out, message };
 }

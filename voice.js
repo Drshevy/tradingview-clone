@@ -31,7 +31,7 @@ const TOOLS = [
   ['drawLine', 'Draw a trend line segment between two (time, price) points.', obj(Object.assign({ from: PT('start'), to: PT('end') }, STYLE), ['from', 'to']), (T, a) => T.drawLine({ from: fixPt(a.from), to: fixPt(a.to), color: a.color })],
   ['drawRay', 'Draw a ray from one point through another, extended to the right.', obj(Object.assign({ from: PT('start'), to: PT('through') }, STYLE), ['from', 'to']), (T, a) => T.drawRay({ from: fixPt(a.from), to: fixPt(a.to), color: a.color })],
   ['drawRect', 'Draw a rectangle / zone between two corners.', obj(Object.assign({ from: PT('corner 1'), to: PT('corner 2') }, STYLE), ['from', 'to']), (T, a) => T.drawRect({ from: fixPt(a.from), to: fixPt(a.to), color: a.color })],
-  ['drawFib', 'Draw a Fibonacci retracement from swing start to swing end.', obj({ from: PT('swing start'), to: PT('swing end') }, ['from', 'to']), (T, a) => T.drawFib({ from: fixPt(a.from), to: fixPt(a.to) })],
+  ['drawFib', 'Draw a Fibonacci retracement (פיבונאצ\'י). Call it with NO arguments unless the user names exact points: it then anchors automatically on the most recent significant swing.', obj({ from: PT('swing start (optional)'), to: PT('swing end (optional)') }), (T, a) => T.drawFib(a.from && a.to ? { from: fixPt(a.from), to: fixPt(a.to) } : {})],
   ['drawText', 'Write a short text note on the chart.', obj(Object.assign({ text: { type: 'string' }, price: { type: 'number' }, time: { type: 'string' } }, STYLE), ['text', 'price']), (T, a) => T.drawText({ text: a.text, price: +a.price, time: tm(a.time), color: a.color })],
   ['drawVertical', 'Draw a vertical line at a time.', obj({ time: { type: 'string' } }, ['time']), (T, a) => T.drawVertical({ time: tm(a.time) })],
   ['listDrawings', 'List drawings on the chart (id, type, points, source user/ai).', obj({ source: { type: 'string', enum: ['user', 'ai'] } }), (T, a) => T.listDrawings(a.source ? { source: a.source } : {}).slice(-40).map(d => ({ id: d.id, type: d.type, source: d.source, group: d.group, pts: d.pts, text: d.text }))],
@@ -87,8 +87,15 @@ function instructions(lang) {
     '# Role',
     'You are Grok, the voice charting copilot inside the user\'s personal crypto charting web app. The chart shows LIVE Binance candles. You control it only through the provided tools; their effects appear on the user\'s screen immediately.',
     '# Language and style',
-    lang === 'he' ? 'Speak Hebrew unless the user speaks English.' : lang === 'en' ? 'Speak English unless the user speaks Hebrew.' : 'Answer in the language the user just used (Hebrew or English).',
+    lang === 'he' ? 'The user speaks Hebrew almost all the time (trading vocabulary, sometimes mixed with English words and tickers). Speech recognition may garble Hebrew words: interpret by meaning and phonetics, never ask them to repeat if the intent is guessable. Reply in Hebrew unless the user clearly spoke English.' : lang === 'en' ? 'Speak English unless the user speaks Hebrew.' : 'Answer in the language the user just used (Hebrew or English).',
     'Keep spoken answers short: one or two sentences. Round prices sensibly (e.g. "about 59,600"). Do not read long lists aloud; mention the one to three most important findings.',
+    '# Hebrew trading vocabulary → action (always call the tool, then confirm briefly)',
+    '- פיבונאצ\'י / פיבונצי / פיבו / fib / רטרייסמנט → drawFib with no arguments (auto swing).',
+    '- קו מגמה / קווי מגמה / טרנד → findTrendlines. תמיכה / התנגדות / תמיכות והתנגדויות / רמות → findSupportResistance. תעלה → findChannels. תבנית / תבניות → findPatterns. אליוט / גלים → elliottWave. נתח / ניתוח / תנתח את הגרף → analyzeAll.',
+    '- אינדיקטורים: RSI = אר אס איי; MACD = מקד / מאקד; בולינגר = bb (addIndicator bollinger); ממוצע נע = SMA/EMA (addIndicator with the period); נפח = volume; VWAP = ויוואפ.',
+    '- הוסף / תוסיף / הצג / תראה = add; הסר / תסיר / תכבה = remove; נקה / תמחק = clear; בטל = undo; שחזר = redo.',
+    '- Coins: ביטקוין=BTC, אתריום=ETH, סולנה=SOL, ריפל=XRP, דוגי=DOGE, קרדנו=ADA, ביננס=BNB, לייטקוין=LTC, לינק=LINK, טון=TON. Timeframes: דקה=1m, חמש דקות=5m, רבע שעה=15m, חצי שעה=30m, שעה=1h, ארבע שעות=4h, יומי=1D, שבועי=1W.',
+    '- Hebrew number words are numbers (שישים אלף = 60000, חמישים = 50).',
     '# Tools',
     '- Always use tools to act on the chart. Never say you did something unless a tool call succeeded; if a tool returns ok:false, say so briefly.',
     '- Never invent or guess prices, levels, indicator values or patterns. Read them first with getState, getCandles or the analysis tools (findSupportResistance, findTrendlines, findChannels, findPatterns, elliottWave, analyzeAll).',
@@ -165,7 +172,7 @@ class GrokVoice {
       ws.onmessage = e => { if (typeof e.data === 'string') { try { this.handle(JSON.parse(e.data)); } catch (err) { console.warn('voice event', err); } } };
       ws.onclose = () => { this.ws = null; this.ready = null; if (this.state !== 'error') this.set('idle'); };
       ws.onerror = () => { };
-      const lang = ls.get(LSK.lang, 'auto'), hint = lang === 'he-IL' ? 'he' : lang === 'en-US' ? 'en' : null;
+      const lang = ls.get(LSK.lang, 'he-IL'), hint = lang === 'en-US' ? 'en' : 'he'; // Hebrew by default (auto = Hebrew for this app)
       const transcription = { model: 'grok-transcribe' }; if (hint) transcription.language_hint = hint;
       this.send({ type: 'session.update', session: { voice: ls.get(LSK.voice, 'eve') || 'eve', instructions: instructions(hint), turn_detection: { type: null }, audio: { input: { format: { type: 'audio/pcm', rate: RATE }, transcription }, output: { format: { type: 'audio/pcm', rate: RATE } } }, tools: toolSchemas() } });
       return ws;
@@ -240,9 +247,14 @@ function speak(text, lang) {
   if (!window.speechSynthesis || !text) return;
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = lang; const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith(lang.slice(0, 2))); if (v) u.voice = v; u.rate = 1.05; speechSynthesis.speak(u); } catch (_e) { }
 }
+const HE_ACT = { setSymbol: x => 'עברתי ל-' + x, setTimeframe: x => 'טווח זמן ' + x, addIndicator: x => '+ ' + x, removeIndicator: x => '− ' + x, drawFib: () => 'שורטט פיבונאצ\'י על התנודה האחרונה', clearDrawings: () => 'השרטוטים נוקו', undo: () => 'בוטל', redo: () => 'שוחזר', snapshot: () => 'צילום נשמר', drawHorizontal: () => 'קו אופקי נוסף', findSupportResistance: () => 'נותחו תמיכות והתנגדויות', findTrendlines: () => 'נמצאו קווי מגמה', findChannels: () => 'נמצאו תעלות', findPatterns: () => 'נבדקו תבניות', elliottWave: () => 'הצעת אליוט', analyzeAll: () => 'ניתוח מלא בוצע' };
+function heMessage(r, fallback) {
+  if (!r || !r.results || !r.results.length) return fallback;
+  return r.results.map(x => { const fn = x.action && x.action.fn; if (!x.ok) return fn === 'unknown' ? 'לא הבנתי: «' + x.action.args[0] + '»' : 'נכשל: ' + (x.error || fn); const f = HE_ACT[fn] || HE_ACT[String(fn).split(':')[0]]; return f ? f(typeof x.result === 'string' ? x.result : '') : 'בוצע'; }).join(' · ');
+}
 function spokenReply(text, r) {
   const he = hasHeb(text);
-  if (!r || !r.ok) return he ? 'לא הבנתי את הפקודה' : 'Sorry, I did not understand that.';
+  if (!r || !r.ok) return he ? ((r && r.results && r.results.some(x => x.ok)) ? 'חלק מהפקודה בוצע' : 'לא הבנתי את הפקודה') : 'Sorry, I did not understand that.';
   const an = (r.results || []).map(x => x.result).filter(x => x && x.summary);
   if (an.length) { const s = an[an.length - 1].summary[he ? 'he' : 'en'] || ''; return s.split(/(?<=\.)\s/).slice(0, 3).join(' ').replace(/^[A-Z0-9]+ [0-9A-Za-z]+:\s*/, '').replace(/(\d{1,3}(?:,\d{3})+)\.\d+/g, '$1'); }
   return he ? 'בוצע' : 'Done. ' + (r.message || '');
@@ -250,27 +262,37 @@ function spokenReply(text, r) {
 class WebSpeech {
   constructor(ui) { this.ui = ui; this.rec = null; this.final = ''; this.interim = ''; this.state = 'idle'; }
   get supported() { return !!SR(); }
-  lang() { const l = ls.get(LSK.lang, 'auto'); return l === 'en-US' ? 'en-US' : 'he-IL'; }
+  lang() { const l = ls.get(LSK.lang, 'he-IL'); return l === 'en-US' ? 'en-US' : 'he-IL'; }
   startTalk() {
     const C = SR(); if (!C) throw new Error('This browser has no speech recognition – add an xAI key in Settings (gear) for Grok voice, or use Chrome / Edge / Safari');
     if (window.speechSynthesis) speechSynthesis.cancel();
     this.final = ''; this.interim = '';
-    const rec = this.rec = new C(); rec.lang = this.lang(); rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 1;
-    rec.onresult = e => { let fin = '', int = ''; for (let i = 0; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) fin += t; else int += t; } this.final = fin; this.interim = int; this.ui.caption({ user: (fin + ' ' + int).trim() }); };
+    const rec = this.rec = new C(); rec.lang = this.lang(); rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 5; this.alts = [];
+    rec.onresult = e => { let fin = '', int = ''; const alts = []; for (let i = 0; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) { fin += t; alts.push(Array.prototype.map.call(e.results[i], a => a.transcript)); } else int += t; } this.final = fin; this.interim = int; this.alts = alts; this.ui.caption({ user: (fin + ' ' + int).trim() }); };
     rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') this.ui.state('error', 'Microphone permission denied'); else if (e.error !== 'aborted' && e.error !== 'no-speech') this.ui.caption({ error: 'Speech recognition: ' + e.error }); };
     rec.onend = () => { if (this.rec === rec) { this.rec = null; this.done(); } };
     this.state = 'listening'; this.ui.state('listening'); rec.start();
   }
   stopTalk() { if (this.rec) { try { this.rec.stop(); } catch (_e) { this.rec = null; this.done(); } } }
+  // Chrome returns up to 5 alternatives per phrase: use the one the command parser understands best (first one wins ties)
+  best() {
+    const T = window.chartTools, sc = t => { try { return window.TVHeb ? window.TVHeb.score(T.parseCommand(t)) : 0; } catch (_e) { return -1; } };
+    let out = [];
+    for (const a of this.alts || []) { let b = a[0], bs = sc(a[0]); for (let i = 1; i < a.length; i++) { const v = sc(a[i]); if (v > bs) { bs = v; b = a[i]; } } out.push(b); }
+    let text = out.join(' ').trim(); if (this.interim) text = (text + ' ' + this.interim).trim();
+    return text || (this.final + ' ' + this.interim).trim();
+  }
   async done() {
-    const text = (this.final + ' ' + this.interim).trim();
+    const text = this.best();
     if (!text) { this.state = 'idle'; this.ui.state('idle', 'Did not catch that'); return; }
     return this.run(text);
   }
   async run(text) {
     this.ui.caption({ user: text }); this.state = 'thinking'; this.ui.state('thinking');
     let r; try { r = await window.chartTools.runCommand(text); } catch (e) { r = { ok: false, message: e.message }; }
-    const reply = spokenReply(text, r); this.ui.caption({ bot: r && r.message ? r.message : reply });
+    const unmatched = !r || !r.results || !r.results.length || r.results.every(x => !x.ok && x.action && x.action.fn === 'unknown');
+    if (unmatched && hasKey() && window.TVVoice && TVVoice.ask) { this.ui.caption({ bot: hasHeb(text) ? 'לא זיהיתי פקודה – מעביר ל-Grok…' : 'No command matched – asking Grok…' }); this.state = 'idle'; try { await TVVoice.ask(text); } catch (e) { this.ui.caption({ error: e.message }); } return r; }
+    const reply = spokenReply(text, r); this.ui.caption({ bot: hasHeb(text) ? heMessage(r, reply) : (r && r.message ? r.message : reply) });
     this.state = 'speaking'; this.ui.state('speaking'); speak(reply, hasHeb(text) || hasHeb(reply) ? 'he-IL' : 'en-US');
     this.lastReply = reply; this.lastResult = r;
     setTimeout(() => { if (this.state === 'speaking') { this.state = 'idle'; this.ui.state('idle'); } }, 2500);
@@ -332,7 +354,7 @@ document.addEventListener('keyup', e => { if (e.code !== 'Space' || typing(e.tar
 
 // ---------------------------------------------------------------- settings dialog
 function openSettings() {
-  $('xaiKey').value = ls.get(LSK.key, ''); $('vLang').value = ls.get(LSK.lang, 'auto'); $('vVoice').value = ls.get(LSK.voice, 'eve');
+  $('xaiKey').value = ls.get(LSK.key, ''); $('vLang').value = ls.get(LSK.lang, 'he-IL') === 'auto' ? 'he-IL' : ls.get(LSK.lang, 'he-IL'); $('vVoice').value = ls.get(LSK.voice, 'eve');
   $('vTestOut').textContent = hasKey() ? 'A key is saved in this browser. Voice uses Grok.' : 'No key saved: voice uses the browser\'s speech recognition and the command box.';
   $('setModal').classList.add('on');
 }

@@ -96,3 +96,11 @@ Third‑party code in `vendor/`, both MIT‑licensed:
 |---|---|
 | `peerjs.min.js` | PeerJS 1.5.4 |
 | `qrcode.js` | qrcode‑generator 1.4.4 (Kazuhiko Arase) |
+
+## Hebrew voice (fix)
+- Browser speech defaults to `he-IL` and requests 5 recognizer alternatives per phrase. The alternative the command parser understands best is used.
+- Grok voice gets a Hebrew transcription hint by default, plus Hebrew trading vocabulary in its instructions. Choose English in Settings to switch.
+- `hebrew.js` normalises spoken Hebrew before parsing. It handles niqqud, geresh variants, final letters, doubled letters, prefixes, number words and fuzzy matching.
+  - It covers Fibonacci, trendlines, support/resistance, channels, patterns, Elliott, indicators, coins, and timeframes in words.
+- A "פיבונאצ'י" command with no anchors draws the Fibonacci on the latest significant swing (zigzag pivots).
+- If nothing matches, a Hebrew "לא הבנתי" message is shown. If a Grok key is set, the text is handed to Grok.
