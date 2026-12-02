@@ -1129,5 +1129,5 @@ window.__tvcApi = {
 };
 
 // read-only helpers for automated tests
-window.__tvc = { S, F: () => F, toXY, fromXY, paneW, paneH, exportJSON, ts: () => ts(), series: () => series };
+window.__tvc = { S, F: () => F, charts: () => charts, showBars(n) { const L = S.candles.length; if (!L) return false; n = Math.max(20, Math.min(L, n | 0)); setAllRanges({ from: L - n, to: L - 1 + Math.max(3, Math.round(n * 0.06)) }); return true; }, toXY, fromXY, paneW, paneH, exportJSON, ts: () => ts(), series: () => series };
 })();
