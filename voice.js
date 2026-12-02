@@ -173,20 +173,26 @@ class GrokVoice {
     return this.ready;
   }
   send(o) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); }
-  close() { if (this.ws) try { this.ws.close(); } catch { } this.ws = null; this.ready = null; }
+  close() { this.stopMic(); if (this.ws) try { this.ws.close(); } catch { } this.ws = null; this.ready = null; }
   bargeIn() { if (this.player.playing) this.player.stop(); if (this.respActive) this.send({ type: 'response.cancel' }); }
   async startTalk() {
-    this.bargeIn(); this.userText = ''; this.botText = ''; this.sent = 0; const pending = [];
-    this.set('listening');
+    this.bargeIn(); this.userText = ''; this.botText = ''; this.sent = 0; const pending = this._pending = [];
+    clearTimeout(this._micOff); this.capturing = true;
     const conn = this.connect();
-    this.mic = new Mic(pcm => { this.sent += pcm.length; const msg = { type: 'input_audio_buffer.append', audio: b64FromBytes(new Uint8Array(pcm.buffer)) }; if (this.ws && this.ws.readyState === 1) { while (pending.length) this.send(pending.shift()); this.send(msg); } else pending.push(msg); });
-    this._pending = pending;
-    try { await this.mic.start(); await conn; while (pending.length) this.send(pending.shift()); }
-    catch (e) { this.stopMic(); this.set('error', e.message); throw e; }
+    if (!this.mic) {
+      // the mic stays warm for 30 s after a turn so the next press records instantly
+      this.mic = new Mic(pcm => { if (!this.capturing) return; this.sent += pcm.length; const msg = { type: 'input_audio_buffer.append', audio: b64FromBytes(new Uint8Array(pcm.buffer)) }; if (this.ws && this.ws.readyState === 1) { while (this._pending.length) this.send(this._pending.shift()); this.send(msg); } else this._pending.push(msg); });
+      this.set('connecting');
+      try { await this.mic.start(); } catch (e) { this.stopMic(); this.capturing = false; this.set('error', e.message); throw e; }
+    }
+    if (this.capturing) this.set('listening');
+    try { await conn; while (pending.length) this.send(pending.shift()); }
+    catch (e) { this.capturing = false; this.set('error', e.message); throw e; }
   }
-  stopMic() { if (this.mic) { this.mic.stop(); this.mic = null; } }
+  stopMic() { clearTimeout(this._micOff); if (this.mic) { this.mic.stop(); this.mic = null; } }
   async stopTalk() {
-    this.stopMic();
+    if (this.mic) { try { this.mic.flush(); } catch { } } this.capturing = false;
+    clearTimeout(this._micOff); this._micOff = setTimeout(() => this.stopMic(), 30000);
     try { await this.ready; } catch { return; }
     while (this._pending && this._pending.length) this.send(this._pending.shift());
     if (this.sent < RATE * 0.25) { this.send({ type: 'input_audio_buffer.clear' }); this.set('idle', 'Too short – hold the mic while you speak'); return; }
