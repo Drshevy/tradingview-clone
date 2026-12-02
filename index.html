@@ -2,339 +2,223 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Chart – Live Crypto (TradingView-style)</title>
+<title>Trading View Clone</title>
 <link rel="icon" href="data:,">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#131722">
 <style>
-:root{--bg:#131722;--panel:#1e222d;--border:#2a2e39;--text:#d1d4dc;--muted:#787b86;--up:#26a69a;--down:#ef5350;--accent:#2962ff}
+:root{--bg:#131722;--panel:#1e222d;--border:#2a2e39;--text:#d1d4dc;--muted:#787b86;--up:#26a69a;--down:#ef5350;--accent:#2962ff;--panelw:340px}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans Hebrew",Arial,sans-serif}
-#app{display:flex;flex-direction:column;height:100%}
-.bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 10px;background:var(--bg);border-bottom:1px solid var(--border)}
-.bar .sep{width:1px;height:20px;background:var(--border);margin:0 4px}
-button,input{font:inherit;color:var(--text);background:transparent;border:1px solid transparent;border-radius:4px;padding:5px 9px;cursor:pointer}
-button:hover{background:var(--panel)}
-button.on{color:#fff;background:var(--accent)}
-input{background:var(--panel);border-color:var(--border);cursor:text;width:130px;text-transform:uppercase;outline:none}
-input:focus{border-color:var(--accent)}
-#price{font-size:18px;font-weight:600;margin-left:8px}
-#chg{font-weight:600}
+a{color:inherit}
+#app{display:grid;grid-template-rows:44px 46px minmax(0,1fr);height:100%;height:100dvh}
+header{display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--border);background:var(--bg)}
+header h1{font-size:15px;margin:0;font-weight:700;letter-spacing:.2px;white-space:nowrap}
+header .sub{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .sp{flex:1}
+.btn{font:inherit;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:6px;padding:5px 10px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:var(--panel)}
+#ticker{border-bottom:1px solid var(--border);overflow:hidden;min-width:0}
+#ticker .tradingview-widget-container{height:100%}
+#main{display:grid;grid-template-columns:minmax(0,1fr) var(--panelw);min-height:0}
+#main.nopanel{grid-template-columns:minmax(0,1fr) 0}
+#chartCol{min-width:0;min-height:0;position:relative}
+#chartCol .tradingview-widget-container{width:100%;height:100%;display:flex;flex-direction:column}
+#chartCol .tradingview-widget-container__widget{flex:1;min-height:0}
+.tradingview-widget-copyright{font-size:11px;line-height:20px;text-align:left;color:var(--muted);padding:0 8px;background:var(--bg);border-top:1px solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tradingview-widget-copyright a{text-decoration:none;color:#2962ff}
+#panel{border-left:1px solid var(--border);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;background:var(--bg)}
+#main.nopanel #panel{display:none}
+.tabs{display:flex;border-bottom:1px solid var(--border);flex:none}
+.tabs button{flex:1;font:inherit;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;padding:11px 6px;cursor:pointer;font-weight:600}
+.tabs button:hover{color:var(--text)}
+.tabs button.on{color:var(--text);border-bottom-color:var(--accent)}
+.tab{display:none;flex:1;min-height:0;overflow:auto}
+.tab.on{display:flex;flex-direction:column}
+.tab .tradingview-widget-container{flex:1;min-height:0;display:flex;flex-direction:column}
+.tab .tradingview-widget-container__widget{flex:1;min-height:0}
+#wl .row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--border);cursor:pointer}
+#wl .row:hover{background:var(--panel)}
+#wl .row.on{background:#2a2e39}
+#wl .row b{font-weight:600}
+#wl .row small{display:block;color:var(--muted);font-size:11px}
+#wl .p{text-align:right;font-variant-numeric:tabular-nums}
+#wl .c{width:68px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
 .up{color:var(--up)}.down{color:var(--down)}
-#status{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--muted)}
-#dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
-#dot.live{background:var(--up);box-shadow:0 0 6px var(--up)}#dot.err{background:var(--down)}
-.ind{display:flex;gap:2px;align-items:center;flex-wrap:wrap}
-.ind label{display:flex;align-items:center;gap:4px;padding:4px 7px;border-radius:4px;cursor:pointer;color:var(--muted);user-select:none}
-.ind label:hover{background:var(--panel)}
-.ind input{width:auto;margin:0;padding:0;accent-color:var(--accent)}
-.ind label.chk{color:var(--text)}
-#wrap{position:relative;flex:1;display:flex;flex-direction:column;min-height:0}
-.pane{position:relative;min-height:0;border-top:1px solid var(--border)}
-#main{flex:1}
-#rsiPane{height:140px;display:none}#macdPane{height:140px;display:none}
-.legend{position:absolute;left:10px;top:6px;z-index:5;pointer-events:none;font-size:12px;line-height:1.5;text-shadow:0 0 3px var(--bg)}
-.legend .l{color:var(--muted)}
-#err{position:absolute;inset:0;z-index:20;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:rgba(19,23,34,.92);text-align:center;padding:20px}
-#err b{color:var(--down);font-size:16px}
-#loading{position:absolute;inset:0;z-index:15;display:none;align-items:center;justify-content:center;color:var(--muted);background:rgba(19,23,34,.6)}
-.hint{color:var(--muted);font-size:12px}
+.hd{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;padding:7px 12px;color:var(--muted);font-size:11px;border-bottom:1px solid var(--border);text-transform:uppercase;letter-spacing:.4px}
+.hd span:nth-child(3){width:68px;text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px}
+.chips button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:4px 10px;cursor:pointer}
+.chips button:hover{border-color:var(--accent)}
+.note{color:var(--muted);font-size:11px;padding:4px 12px 12px;line-height:1.5}
+#wlstat{padding:6px 12px;color:var(--muted);font-size:11px}
+@media (max-width:860px){
+  html,body{height:auto}
+  #app{display:block;height:auto}
+  header{height:44px;position:sticky;top:0;z-index:10}
+  header .sub,#panelBtn{display:none}
+  #ticker{height:78px}
+  #main,#main.nopanel{display:block}
+  #chartCol{height:78vh;height:78dvh;min-height:420px}
+  #panel,#main.nopanel #panel{display:flex;height:560px;border-left:0;border-top:1px solid var(--border)}
+}
 </style>
 </head>
-<body dir="ltr">
+<body>
 <div id="app">
-  <div class="bar">
-    <input id="sym" list="symlist" value="BTCUSDT" spellcheck="false" autocomplete="off" title="Type a symbol (e.g. BTCUSDT) and press Enter">
-    <datalist id="symlist"></datalist>
-    <span id="quick"></span>
-    <span class="sep"></span>
-    <span id="tfs"></span>
-    <span class="sep"></span>
-    <span id="price">—</span><span id="chg"></span>
-    <div id="status"><span id="dot"></span><span id="stxt">connecting…</span></div>
-  </div>
-  <div class="bar ind">
-    <span class="hint" style="margin-right:4px">Indicators</span>
-    <label><input type="checkbox" data-ind="sma20">SMA 20</label>
-    <label><input type="checkbox" data-ind="sma50">SMA 50</label>
-    <label><input type="checkbox" data-ind="sma200">SMA 200</label>
-    <label><input type="checkbox" data-ind="ema20">EMA 20</label>
-    <label><input type="checkbox" data-ind="ema50">EMA 50</label>
-    <label><input type="checkbox" data-ind="ema200">EMA 200</label>
-    <label><input type="checkbox" data-ind="bb">Bollinger</label>
-    <label><input type="checkbox" data-ind="rsi">RSI</label>
-    <label><input type="checkbox" data-ind="macd">MACD</label>
-    <span class="sep"></span>
-    <button id="drawBtn" title="Click on the chart to place a horizontal price line">─ Horizontal line</button>
-    <button id="clearBtn" title="Remove all lines for this symbol">Clear lines</button>
-    <span class="hint" id="drawHint"></span>
-  </div>
-  <div id="wrap">
-    <div class="pane" id="main" style="border-top:0">
-      <div class="legend" id="legend"></div>
-      <div id="mainChart" style="position:absolute;inset:0"></div>
-    </div>
-    <div class="pane" id="rsiPane"><div class="legend" id="rsiLegend"></div><div id="rsiChart" style="position:absolute;inset:0"></div></div>
-    <div class="pane" id="macdPane"><div class="legend" id="macdLegend"></div><div id="macdChart" style="position:absolute;inset:0"></div></div>
-    <div id="loading">Loading…</div>
-    <div id="err"><b id="errTitle">Could not load live market data</b><div id="errMsg" class="hint"></div><button id="retry" class="on">Retry</button></div>
+  <header>
+    <h1>Trading View Clone</h1>
+    <span class="sub">Live charts · charting widgets by TradingView</span>
+    <span class="sp"></span>
+    <a class="btn" href="classic.html" title="Previous lightweight-charts version (Binance data)">Classic</a>
+    <button class="btn" id="panelBtn" title="Show/hide the side panel">Panel</button>
+  </header>
+  <div id="ticker"></div>
+  <div id="main">
+    <div id="chartCol"></div>
+    <aside id="panel">
+      <div class="tabs">
+        <button data-tab="wl" class="on">Watchlist</button>
+        <button data-tab="mk">Markets</button>
+        <button data-tab="info">Details</button>
+      </div>
+      <section class="tab on" id="tab-wl">
+        <div class="hd"><span>Symbol</span><span>Last</span><span>24h</span></div>
+        <div id="wl"></div>
+        <div id="wlstat"></div>
+        <div class="chips" id="chips"></div>
+        <div class="note">Click a symbol to load it on the chart. Use the search box inside the chart (top-left) to open any stock, index, forex or crypto symbol.</div>
+      </section>
+      <section class="tab" id="tab-mk"></section>
+      <section class="tab" id="tab-info"></section>
+    </aside>
   </div>
 </div>
+
 <script>
 (() => {
 'use strict';
-const REST = ['https://api.binance.com','https://data-api.binance.vision'];
-const WS = ['wss://stream.binance.com/ws/','wss://data-stream.binance.vision/ws/','wss://stream.binance.com:9443/ws/'];
-const TFS = [['1m','1m',60],['5m','5m',300],['15m','15m',900],['1h','1h',3600],['4h','4h',14400],['1D','1d',86400],['1W','1w',604800]];
-const QUICK = ['BTCUSDT','ETHUSDT','SOLUSDT','BNBUSDT','XRPUSDT','DOGEUSDT'];
 const $ = id => document.getElementById(id);
-const state = {sym:'BTCUSDT', tf:'1h', candles:[], ws:null, wsTry:0, gen:0, draw:false, loadingMore:false, noMore:false, lock:0, ind:{}};
-const fmt = (v,d) => v==null?'—':Number(v).toLocaleString('en-US',{minimumFractionDigits:d??priceDigits(v),maximumFractionDigits:d??priceDigits(v)});
-function priceDigits(v){v=Math.abs(v);return v>=1000?2:v>=1?3:v>=0.01?5:8}
+const CDN = 'https://s3.tradingview.com/external-embedding/';
+const DEFAULT = 'BINANCE:BTCUSDT';
+const CRYPTO = ['BTC','ETH','SOL','BNB','XRP','DOGE','ADA','AVAX','LINK','TON','DOT','LTC'];
+const CHIPS = [['AAPL','NASDAQ:AAPL'],['TSLA','NASDAQ:TSLA'],['NVDA','NASDAQ:NVDA'],['S&P 500','SP:SPX'],['Nasdaq 100','NASDAQ:NDX'],['EUR/USD','FX:EURUSD'],['Gold','TVC:GOLD'],['Oil','TVC:USOIL'],['ILS/USD','FX_IDC:USDILS']];
+const state = { symbol: (new URLSearchParams(location.search).get('symbol') || localStorage.getItem('tvc_symbol') || DEFAULT).toUpperCase() };
+if (!/^[A-Z0-9_]+:[A-Z0-9._!\-]+$/.test(state.symbol)) state.symbol = DEFAULT;
 
-// ---------- charts ----------
-const baseOpts = () => ({
-  layout:{background:{type:'solid',color:'#131722'},textColor:'#d1d4dc',fontSize:12},
-  grid:{vertLines:{color:'#1e222d'},horzLines:{color:'#1e222d'}},
-  crosshair:{mode:0,vertLine:{color:'#758696',labelBackgroundColor:'#2a2e39'},horzLine:{color:'#758696',labelBackgroundColor:'#2a2e39'}},
-  rightPriceScale:{borderColor:'#2a2e39',minimumWidth:70},
-  timeScale:{borderColor:'#2a2e39',timeVisible:true,secondsVisible:false,rightOffset:6},
-  autoSize:true
-});
-const main = LightweightCharts.createChart($('mainChart'), baseOpts());
-const rsiC = LightweightCharts.createChart($('rsiChart'), baseOpts());
-const macdC = LightweightCharts.createChart($('macdChart'), baseOpts());
-const candle = main.addCandlestickSeries({upColor:'#26a69a',downColor:'#ef5350',borderVisible:false,wickUpColor:'#26a69a',wickDownColor:'#ef5350'});
-const vol = main.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'vol',lastValueVisible:false,priceLineVisible:false});
-main.priceScale('vol').applyOptions({scaleMargins:{top:0.8,bottom:0}});
-candle.priceScale().applyOptions({scaleMargins:{top:0.08,bottom:0.22}});
-const lineOpt = (color,w=1) => ({color,lineWidth:w,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
-const S = {
-  sma20:main.addLineSeries(lineOpt('#f5a623')), sma50:main.addLineSeries(lineOpt('#4fc3f7')), sma200:main.addLineSeries(lineOpt('#e040fb',2)),
-  ema20:main.addLineSeries(lineOpt('#ffee58')), ema50:main.addLineSeries(lineOpt('#66bb6a')), ema200:main.addLineSeries(lineOpt('#ff7043',2)),
-  bbU:main.addLineSeries(lineOpt('#2962ff')), bbM:main.addLineSeries({...lineOpt('#ff9800'),lineStyle:2}), bbL:main.addLineSeries(lineOpt('#2962ff')),
-};
-const rsiS = rsiC.addLineSeries({color:'#b388ff',lineWidth:2,priceLineVisible:false});
-rsiS.createPriceLine({price:70,color:'#787b86',lineStyle:2,lineWidth:1,axisLabelVisible:false});
-rsiS.createPriceLine({price:30,color:'#787b86',lineStyle:2,lineWidth:1,axisLabelVisible:false});
-rsiC.priceScale('right').applyOptions({scaleMargins:{top:0.1,bottom:0.1}});
-const macdH = macdC.addHistogramSeries({priceLineVisible:false,lastValueVisible:false});
-const macdL = macdC.addLineSeries({color:'#2962ff',lineWidth:2,priceLineVisible:false,lastValueVisible:false});
-const macdSg = macdC.addLineSeries({color:'#ff6d00',lineWidth:2,priceLineVisible:false,lastValueVisible:false});
-const IND_SERIES = {sma20:[S.sma20],sma50:[S.sma50],sma200:[S.sma200],ema20:[S.ema20],ema50:[S.ema50],ema200:[S.ema200],bb:[S.bbU,S.bbM,S.bbL]};
-const IND_LABEL = {sma20:['SMA 20','#f5a623'],sma50:['SMA 50','#4fc3f7'],sma200:['SMA 200','#e040fb'],ema20:['EMA 20','#ffee58'],ema50:['EMA 50','#66bb6a'],ema200:['EMA 200','#ff7043']};
-
-// sync time scales & crosshair
-const charts = [main,rsiC,macdC];
-let syncing = false;
-charts.forEach(c => c.timeScale().subscribeVisibleLogicalRangeChange(r => {
-  if (!r || syncing || (c!==main && Date.now()<state.lock)) return; syncing = true;
-  charts.forEach(o => { if (o!==c) o.timeScale().setVisibleLogicalRange(r); });
-  syncing = false;
-  if (c===main && state.ready && r.from < 20) loadMore();
-}));
-
-// ---------- indicators ----------
-function sma(d,n){const o=[];let s=0;for(let i=0;i<d.length;i++){s+=d[i].close;if(i>=n)s-=d[i-n].close;if(i>=n-1)o.push({time:d[i].time,value:s/n});}return o}
-function ema(d,n,key='close'){const o=[];const k=2/(n+1);let e=null,s=0;for(let i=0;i<d.length;i++){const v=d[i][key];if(i<n-1){s+=v;continue}if(e===null){s+=v;e=s/n}else e=v*k+e*(1-k);o.push({time:d[i].time,value:e});}return o}
-function bb(d,n=20,m=2){const U=[],M=[],L=[];for(let i=n-1;i<d.length;i++){let s=0;for(let j=i-n+1;j<=i;j++)s+=d[j].close;const mean=s/n;let q=0;for(let j=i-n+1;j<=i;j++)q+=(d[j].close-mean)**2;const sd=Math.sqrt(q/n);const t=d[i].time;U.push({time:t,value:mean+m*sd});M.push({time:t,value:mean});L.push({time:t,value:mean-m*sd});}return{U,M,L}}
-function rsi(d,n=14){const o=[];if(d.length<=n)return o;let g=0,l=0;for(let i=1;i<=n;i++){const c=d[i].close-d[i-1].close;if(c>=0)g+=c;else l-=c}g/=n;l/=n;o.push({time:d[n].time,value:l===0?100:100-100/(1+g/l)});for(let i=n+1;i<d.length;i++){const c=d[i].close-d[i-1].close;g=(g*(n-1)+Math.max(c,0))/n;l=(l*(n-1)+Math.max(-c,0))/n;o.push({time:d[i].time,value:l===0?100:100-100/(1+g/l)});}return o}
-function macd(d,f=12,s=26,sg=9){const ef=ema(d,f),es=ema(d,s);const fm=new Map(ef.map(x=>[x.time,x.value]));const line=es.map(x=>({time:x.time,close:fm.get(x.time)-x.value}));const sig=ema(line,sg);const sm=new Map(sig.map(x=>[x.time,x.value]));const L=line.map(x=>({time:x.time,value:x.close}));
-  const lm=new Map(L.map(x=>[x.time,x.value]));
-  return{L:L,S:sig,H:sig.map(x=>{const h=lm.get(x.time)-x.value;return{time:x.time,value:h,color:h>=0?'rgba(38,166,154,.7)':'rgba(239,83,80,.7)'}})}}
-
-function applyIndicators(full=true){
-  const d = state.candles; if(!d.length) return;
-  const on = k => state.ind[k];
-  const set = (s,data) => full ? s.setData(data) : data.length && s.update(data[data.length-1]);
-  const calc = {sma20:()=>sma(d,20),sma50:()=>sma(d,50),sma200:()=>sma(d,200),ema20:()=>ema(d,20),ema50:()=>ema(d,50),ema200:()=>ema(d,200)};
-  for (const k of Object.keys(calc)) if (on(k)) set(S[k],calc[k]()); else if(full) S[k].setData([]);
-  if (on('bb')) {const b=bb(d);set(S.bbU,b.U);set(S.bbM,b.M);set(S.bbL,b.L)} else if(full){S.bbU.setData([]);S.bbM.setData([]);S.bbL.setData([])}
-  if (on('rsi')) set(rsiS,rsi(d)); else if(full) rsiS.setData([]);
-  if (on('macd')) {const m=macd(d);set(macdL,m.L);set(macdSg,m.S);set(macdH,m.H)} else if(full){macdL.setData([]);macdSg.setData([]);macdH.setData([])}
+function embed(container, file, config, copyright) {
+  container.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.className = 'tradingview-widget-container';
+  const w = document.createElement('div');
+  w.className = 'tradingview-widget-container__widget';
+  wrap.appendChild(w);
+  if (copyright) { const c = document.createElement('div'); c.className = 'tradingview-widget-copyright'; c.innerHTML = copyright; wrap.appendChild(c); }
+  const s = document.createElement('script');
+  s.type = 'text/javascript'; s.async = true; s.src = CDN + file;
+  s.text = JSON.stringify(config);
+  wrap.appendChild(s);
+  container.appendChild(wrap);
 }
-function layoutPanes(){
-  $('rsiPane').style.display = state.ind.rsi?'block':'none';
-  $('macdPane').style.display = state.ind.macd?'block':'none';
-  state.lock=Date.now()+600; const r0=main.timeScale().getVisibleLogicalRange();
-  setTimeout(()=>{ const r=r0; if(r){ syncing=true; charts.forEach(c=>c.timeScale().setVisibleLogicalRange(r)); syncing=false; } },150);
+const cr = (href, label) => `<a href="${href}" rel="noopener nofollow" target="_blank"><span>${label}</span></a><span> by TradingView</span>`;
+
+// ---------- main chart (TradingView Advanced Real-Time Chart widget) ----------
+function loadChart() {
+  const [ex, sym] = state.symbol.split(':');
+  embed($('chartCol'), 'embed-widget-advanced-chart.js', {
+    autosize: true,
+    symbol: state.symbol,
+    interval: '60',
+    timezone: 'Asia/Jerusalem',
+    theme: 'dark',
+    style: '1',
+    locale: 'en',
+    backgroundColor: '#131722',
+    gridColor: 'rgba(42, 46, 57, 0.6)',
+    allow_symbol_change: true,
+    hide_side_toolbar: false,
+    hide_top_toolbar: false,
+    hide_legend: false,
+    withdateranges: true,
+    details: true,
+    hotlist: true,
+    calendar: true,
+    save_image: true,
+    enable_publishing: false,
+    support_host: 'https://www.tradingview.com'
+  }, cr(`https://www.tradingview.com/symbols/${encodeURIComponent(sym)}/?exchange=${encodeURIComponent(ex)}`, `${sym} chart`));
+  document.title = sym + ' · Trading View Clone';
+  localStorage.setItem('tvc_symbol', state.symbol);
+  markActive();
 }
-document.querySelectorAll('[data-ind]').forEach(cb => {
-  const k = cb.dataset.ind;
-  const saved = JSON.parse(localStorage.getItem('tv_ind')||'{}');
-  if (saved[k]) { cb.checked = true; state.ind[k] = true; }
-  cb.parentElement.classList.toggle('chk', cb.checked);
-  cb.onchange = () => { state.ind[k]=cb.checked; cb.parentElement.classList.toggle('chk',cb.checked); localStorage.setItem('tv_ind',JSON.stringify(state.ind)); layoutPanes(); applyIndicators(true); lastBuild=0; renderLegend(null); };
+function setSymbol(s) { if (s === state.symbol) return; state.symbol = s; loadChart(); loadInfo(); }
+
+// ---------- ticker tape ----------
+embed($('ticker'), 'embed-widget-ticker-tape.js', {
+  symbols: [
+    {proName:'BINANCE:BTCUSDT',title:'Bitcoin'},{proName:'BINANCE:ETHUSDT',title:'Ethereum'},{proName:'BINANCE:SOLUSDT',title:'Solana'},
+    {proName:'FOREXCOM:SPXUSD',title:'S&P 500'},{proName:'FOREXCOM:NSXUSD',title:'Nasdaq 100'},{proName:'FX_IDC:EURUSD',title:'EUR/USD'},
+    {proName:'FX_IDC:USDILS',title:'USD/ILS'},{proName:'OANDA:XAUUSD',title:'Gold'},{proName:'TVC:USOIL',title:'Oil'}
+  ],
+  showSymbolLogo: true, colorTheme: 'dark', isTransparent: true, displayMode: 'adaptive', locale: 'en'
 });
 
-// ---------- data ----------
-async function rest(path){
-  let last;
+// ---------- side panel ----------
+function loadMarkets() {
+  embed($('tab-mk'), 'embed-widget-market-quotes.js', {
+    width: '100%', height: '100%', symbolsGroups: [
+      {name:'Crypto',originalName:'Crypto',symbols:[{name:'BINANCE:BTCUSDT',displayName:'Bitcoin'},{name:'BINANCE:ETHUSDT',displayName:'Ethereum'},{name:'BINANCE:SOLUSDT',displayName:'Solana'},{name:'BINANCE:XRPUSDT',displayName:'XRP'}]},
+      {name:'Indices',originalName:'Indices',symbols:[{name:'FOREXCOM:SPXUSD',displayName:'S&P 500'},{name:'FOREXCOM:NSXUSD',displayName:'US 100'},{name:'FOREXCOM:DJI',displayName:'Dow 30'},{name:'INDEX:DEU40',displayName:'DAX'},{name:'TASE:TA35',displayName:'TA-35'}]},
+      {name:'Stocks',originalName:'Stocks',symbols:[{name:'NASDAQ:AAPL'},{name:'NASDAQ:MSFT'},{name:'NASDAQ:NVDA'},{name:'NASDAQ:TSLA'},{name:'NASDAQ:AMZN'},{name:'NASDAQ:GOOGL'}]},
+      {name:'Forex & Commodities',originalName:'Forex',symbols:[{name:'FX:EURUSD'},{name:'FX:GBPUSD'},{name:'FX_IDC:USDILS',displayName:'USD/ILS'},{name:'OANDA:XAUUSD',displayName:'Gold'},{name:'TVC:USOIL',displayName:'Crude Oil'}]}
+    ], showSymbolLogo: true, colorTheme: 'dark', isTransparent: true, locale: 'en', backgroundColor: '#131722'
+  }, cr('https://www.tradingview.com/markets/', 'Markets'));
+}
+function loadInfo() {
+  embed($('tab-info'), 'embed-widget-symbol-info.js', {
+    symbol: state.symbol, width: '100%', locale: 'en', colorTheme: 'dark', isTransparent: true
+  }, cr('https://www.tradingview.com/', 'Symbol info'));
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
+  if (b.dataset.tab === 'mk' && !$('tab-mk').firstChild) loadMarkets();
+  if (b.dataset.tab === 'info' && !$('tab-info').firstChild) loadInfo();
+});
+$('panelBtn').onclick = () => $('main').classList.toggle('nopanel');
+
+// ---------- custom watchlist: real Binance prices, click to switch chart ----------
+const REST = ['https://api.binance.com', 'https://data-api.binance.vision'];
+const pair = c => c + 'USDT';
+$('wl').innerHTML = CRYPTO.map(c => `<div class="row" data-s="BINANCE:${pair(c)}"><div><b>${c}</b><small>${pair(c)} · Binance</small></div><div class="p" id="p-${c}">—</div><div class="c" id="c-${c}"></div></div>`).join('');
+$('wl').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) setSymbol(r.dataset.s); });
+$('chips').innerHTML = CHIPS.map(([l, s]) => `<button data-s="${s}">${l}</button>`).join('');
+$('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setSymbol(b.dataset.s); });
+function markActive() { document.querySelectorAll('#wl .row').forEach(r => r.classList.toggle('on', r.dataset.s === state.symbol)); }
+const fp = v => { v = +v; const d = v >= 1000 ? 2 : v >= 1 ? 3 : 5; return v.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}); };
+async function refreshWL() {
+  const q = encodeURIComponent(JSON.stringify(CRYPTO.map(pair)));
   for (const h of REST) {
-    try { const r = await fetch(h+path); if (!r.ok) { last = new Error(h+' → HTTP '+r.status+' '+(await r.text()).slice(0,120)); if (r.status===400) throw last; continue; } return await r.json(); }
-    catch(e){ last = e; if (/HTTP 400/.test(e.message)) throw e; }
+    try {
+      const r = await fetch(`${h}/api/v3/ticker/24hr?symbols=${q}`);
+      if (!r.ok) continue;
+      const data = await r.json();
+      data.forEach(t => {
+        const c = t.symbol.replace('USDT', ''); const ch = +t.priceChangePercent;
+        const p = $('p-' + c), cc = $('c-' + c); if (!p) return;
+        p.textContent = fp(t.lastPrice); cc.textContent = (ch >= 0 ? '+' : '') + ch.toFixed(2) + '%'; cc.className = 'c ' + (ch >= 0 ? 'up' : 'down');
+      });
+      $('wlstat').textContent = 'Prices: Binance public API · updated ' + new Date().toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem'}) + ' (Israel)';
+      return;
+    } catch (e) { /* try next host */ }
   }
-  throw last;
+  $('wlstat').textContent = 'Watchlist prices unavailable (Binance API not reachable from this network).';
 }
-const row = k => ({time:Math.floor(k[0]/1000),open:+k[1],high:+k[2],low:+k[3],close:+k[4],volume:+k[5]});
-const volPt = c => ({time:c.time,value:c.volume,color:c.close>=c.open?'rgba(38,166,154,.45)':'rgba(239,83,80,.45)'});
-const tfInfo = () => TFS.find(t=>t[0]===state.tf);
-
-function showErr(title,msg){ $('errTitle').textContent=title; $('errMsg').textContent=msg; $('err').style.display='flex'; setStatus('err','no data'); }
-function setStatus(c,t){ $('dot').className=c; $('stxt').textContent=t; }
-
-async function load(){
-  const gen = ++state.gen;
-  $('err').style.display='none'; $('loading').style.display='flex';
-  closeWs(); state.noMore=false; state.ready=false;
-  setStatus('', 'loading…');
-  try {
-    const data = await rest(`/api/v3/klines?symbol=${state.sym}&interval=${tfInfo()[1]}&limit=1000`);
-    if (gen!==state.gen) return;
-    if (!Array.isArray(data) || !data.length) throw new Error('Exchange returned no candles for '+state.sym);
-    state.candles = data.map(row);
-    candle.setData(state.candles); vol.setData(state.candles.map(volPt));
-    applyIndicators(true);
-    main.timeScale().setVisibleLogicalRange({from:state.candles.length-140,to:state.candles.length+6});
-    charts.forEach(c=>c.timeScale().setVisibleLogicalRange(main.timeScale().getVisibleLogicalRange()));
-    $('loading').style.display='none'; setTimeout(()=>{ if(gen===state.gen) state.ready=true; },800);
-    updateHeader(); lastBuild=0; renderLegend(null); restoreLines(); connectWs();
-    refresh24h();
-  } catch(e){
-    if (gen!==state.gen) return;
-    $('loading').style.display='none';
-    candle.setData([]); vol.setData([]); state.candles=[];
-    showErr('Could not load live market data for '+state.sym, String(e.message||e)+' — check the symbol or your connection. No placeholder data is shown.');
-  }
-}
-async function loadMore(){
-  if (state.loadingMore||state.noMore||!state.candles.length) return;
-  state.loadingMore=true; const gen=state.gen;
-  try {
-    const first = state.candles[0].time*1000;
-    const data = await rest(`/api/v3/klines?symbol=${state.sym}&interval=${tfInfo()[1]}&limit=1000&endTime=${first-1}`);
-    if (gen!==state.gen) return;
-    if (!data.length) { state.noMore=true; return; }
-    const older = data.map(row);
-    const r = main.timeScale().getVisibleLogicalRange();
-    state.candles = older.concat(state.candles);
-    candle.setData(state.candles); vol.setData(state.candles.map(volPt)); applyIndicators(true);
-    const sh = older.length;
-    syncing=true; charts.forEach(c=>c.timeScale().setVisibleLogicalRange({from:r.from+sh,to:r.to+sh})); syncing=false;
-  } catch(e){ /* keep existing real data */ }
-  finally { state.loadingMore=false; }
-}
-
-// ---------- live websocket ----------
-function closeWs(){ if(state.ws){ state.ws.onclose=null; state.ws.onerror=null; state.ws.onmessage=null; try{state.ws.close()}catch{} state.ws=null } clearTimeout(state.wsTimer); }
-function connectWs(){
-  const gen=state.gen; const url = WS[state.wsTry%WS.length]+state.sym.toLowerCase()+'@kline_'+tfInfo()[1];
-  setStatus('', 'connecting…');
-  const ws = new WebSocket(url); state.ws=ws;
-  ws.onopen = () => { state.wsTry=0; setStatus('live','live'); };
-  ws.onmessage = ev => {
-    const m = JSON.parse(ev.data); if(!m.k||gen!==state.gen) return;
-    const k=m.k; const c={time:Math.floor(k.t/1000),open:+k.o,high:+k.h,low:+k.l,close:+k.c,volume:+k.v};
-    const last = state.candles[state.candles.length-1];
-    if (last && c.time===last.time) state.candles[state.candles.length-1]=c; else if (!last || c.time>last.time) state.candles.push(c); else return;
-    candle.update(c); vol.update(volPt(c)); applyIndicators(false); updateHeader();
-    if (!hover) renderLegend(null);
-  };
-  ws.onclose = () => { if(gen!==state.gen) return; setStatus('err','reconnecting…'); state.wsTry++; state.wsTimer=setTimeout(()=>{ if(gen===state.gen) { resync().then(connectWs); } },Math.min(1000*state.wsTry,8000)); };
-  ws.onerror = () => { try{ws.close()}catch{} };
-}
-async function resync(){ // fill any candles missed while disconnected (real data only)
-  try { const data = await rest(`/api/v3/klines?symbol=${state.sym}&interval=${tfInfo()[1]}&limit=200`); const rows=data.map(row); const lastT=state.candles.length?state.candles[state.candles.length-1].time:0;
-    rows.forEach(c=>{ if(c.time>=lastT){ const i=state.candles.length-1; if(c.time===lastT) state.candles[i]=c; else state.candles.push(c); candle.update(c); vol.update(volPt(c)); } }); applyIndicators(true); } catch{}
-}
-
-// ---------- header / legend ----------
-let t24 = null;
-async function refresh24h(){ try{ const sym=state.sym; const j=await rest('/api/v3/ticker/24hr?symbol='+sym); if(sym===state.sym){t24=j;updateHeader()} }catch{} }
-setInterval(refresh24h,30000);
-function updateHeader(){
-  const l = state.candles[state.candles.length-1]; if(!l) return;
-  $('price').textContent = fmt(l.close);
-  if (t24){ const p=+t24.priceChangePercent; const el=$('chg'); el.textContent=(p>=0?'+':'')+p.toFixed(2)+'% 24h'; el.className=p>=0?'up':'down'; el.style.marginLeft='8px'; }
-  document.title = fmt(l.close)+' '+state.sym+' · Chart';
-}
-let hover = null;
-function renderLegend(c){
-  const d = c || state.candles[state.candles.length-1]; if(!d){ $('legend').innerHTML=''; return; }
-  const i = state.candles.findIndex(x=>x.time===d.time); const prev = i>0?state.candles[i-1].close:d.open;
-  const ch = d.close-prev, pc = ch/prev*100, cls = d.close>=d.open?'up':'down';
-  let h = `<div><b>${state.sym}</b> · ${state.tf} · Binance &nbsp; <span class="l">O</span> <span class="${cls}">${fmt(d.open)}</span> <span class="l">H</span> <span class="${cls}">${fmt(d.high)}</span> <span class="l">L</span> <span class="${cls}">${fmt(d.low)}</span> <span class="l">C</span> <span class="${cls}">${fmt(d.close)}</span> <span class="${cls}">${ch>=0?'+':''}${fmt(ch)} (${pc>=0?'+':''}${pc.toFixed(2)}%)</span> <span class="l">Vol</span> <span class="${cls}">${Number(d.volume).toLocaleString('en-US',{maximumFractionDigits:2})}</span></div>`;
-  let ind='';
-  for (const k in IND_LABEL){ if(!state.ind[k]) continue; const v = lookup[k]&&lookup[k].get(d.time); ind += `<span style="color:${IND_LABEL[k][1]}">${IND_LABEL[k][0]} ${v!=null?fmt(v):'—'}</span> &nbsp;`; }
-  if (state.ind.bb){ const u=lookup.bbU.get(d.time),m=lookup.bbM.get(d.time),lo=lookup.bbL.get(d.time); ind+=`<span style="color:#2962ff">BB(20,2) ${u!=null?fmt(u)+' / '+fmt(m)+' / '+fmt(lo):'—'}</span>`; }
-  $('legend').innerHTML = h + (ind?`<div>${ind}</div>`:'');
-  if (state.ind.rsi){ const v=lookup.rsi.get(d.time); $('rsiLegend').innerHTML=`<span style="color:#b388ff">RSI (14) ${v!=null?v.toFixed(2):'—'}</span>`; }
-  if (state.ind.macd){ const a=lookup.macdL.get(d.time),b=lookup.macdS.get(d.time),c2=lookup.macdH.get(d.time); $('macdLegend').innerHTML=`<span style="color:#d1d4dc">MACD (12,26,9)</span> <span style="color:#2962ff">${a!=null?a.toFixed(2):'—'}</span> <span style="color:#ff6d00">${b!=null?b.toFixed(2):'—'}</span> <span class="${c2>=0?'up':'down'}">${c2!=null?c2.toFixed(2):'—'}</span>`; }
-}
-// lookup maps for legend (rebuilt lazily)
-let lookup = {}; let lastBuild = 0;
-function buildLookup(){
-  const d=state.candles, m=a=>new Map(a.map(x=>[x.time,x.value]));
-  lookup = {};
-  for (const [k,f] of [['sma20',()=>sma(d,20)],['sma50',()=>sma(d,50)],['sma200',()=>sma(d,200)],['ema20',()=>ema(d,20)],['ema50',()=>ema(d,50)],['ema200',()=>ema(d,200)]]) if(state.ind[k]) lookup[k]=m(f());
-  const b = state.ind.bb?bb(d):{U:[],M:[],L:[]}; lookup.bbU=m(b.U);lookup.bbM=m(b.M);lookup.bbL=m(b.L);
-  lookup.rsi = state.ind.rsi?m(rsi(d)):new Map();
-  const mc = state.ind.macd?macd(d):{L:[],S:[],H:[]}; lookup.macdL=m(mc.L);lookup.macdS=m(mc.S);lookup.macdH=m(mc.H);
-}
-const _render = renderLegend;
-renderLegend = function(c){ if(!lookup.rsi || Date.now()-lastBuild>300){ buildLookup(); lastBuild=Date.now(); } _render(c); };
-function onCross(p){
-  if (!p.time || !p.point){ hover=null; renderLegend(null); return; }
-  const c = state.candles.find(x=>x.time===p.time); // candle visible under crosshair
-  if (c){ hover=c; renderLegend(c); }
-}
-main.subscribeCrosshairMove(onCross);
-// mirror crosshair to sub-panes
-function mirror(src, targets){ src.subscribeCrosshairMove(p=>{ targets.forEach(([ch,ser])=>{ if(p.time) ch.setCrosshairPosition(NaN,p.time,ser); else ch.clearCrosshairPosition(); }); if(src!==main) onCross(p); }); }
-mirror(main,[[rsiC,rsiS],[macdC,macdL]]);
-mirror(rsiC,[[main,candle],[macdC,macdL]]);
-mirror(macdC,[[main,candle],[rsiC,rsiS]]);
-
-// ---------- drawing: horizontal lines ----------
-let lines = [];
-const lkey = () => 'tv_lines_'+state.sym;
-function persist(){ localStorage.setItem(lkey(),JSON.stringify(lines.map(l=>l.price))); }
-function addLine(price,save=true){ const h=candle.createPriceLine({price,color:'#ffb300',lineWidth:1,lineStyle:0,axisLabelVisible:true,title:''}); lines.push({price,h}); if(save)persist(); }
-function restoreLines(){ lines.forEach(l=>{try{candle.removePriceLine(l.h)}catch{}}); lines=[]; try{ JSON.parse(localStorage.getItem(lkey())||'[]').forEach(p=>addLine(p,false)) }catch{} }
-$('drawBtn').onclick = () => { state.draw=!state.draw; $('drawBtn').classList.toggle('on',state.draw); $('drawHint').textContent=state.draw?'Click on the chart to drop a line · click near an existing line to remove it':''; $('mainChart').style.cursor=state.draw?'crosshair':''; };
-$('clearBtn').onclick = () => { lines.forEach(l=>candle.removePriceLine(l.h)); lines=[]; persist(); };
-main.subscribeClick(p => {
-  if (!state.draw || !p.point) return;
-  const price = candle.coordinateToPrice(p.point.y); if (price==null) return;
-  const near = lines.findIndex(l => { const y=candle.priceToCoordinate(l.price); return y!=null && Math.abs(y-p.point.y)<6; });
-  if (near>=0){ candle.removePriceLine(lines[near].h); lines.splice(near,1); persist(); } else addLine(+price.toFixed(8));
-});
-
-// ---------- UI wiring ----------
-$('tfs').innerHTML = TFS.map(t=>`<button data-tf="${t[0]}">${t[0]}</button>`).join('');
-$('quick').innerHTML = QUICK.map(s=>`<button data-s="${s}">${s.replace('USDT','')}</button>`).join('');
-function syncButtons(){ document.querySelectorAll('[data-tf]').forEach(b=>b.classList.toggle('on',b.dataset.tf===state.tf)); document.querySelectorAll('[data-s]').forEach(b=>b.classList.toggle('on',b.dataset.s===state.sym)); $('sym').value=state.sym; }
-document.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{ state.tf=b.dataset.tf; localStorage.setItem('tv_tf',state.tf); syncButtons(); load(); });
-document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>setSym(b.dataset.s));
-function setSym(s){ s=s.trim().toUpperCase().replace(/[\/\-_ ]/g,''); if(!s) return; if(!/USD|BTC|ETH|BNB|EUR|TRY|FDUSD|USDC/.test(s) ) s+='USDT'; state.sym=s; t24=null; localStorage.setItem('tv_sym',s); syncButtons(); load(); }
-$('sym').addEventListener('keydown',e=>{ if(e.key==='Enter'){ setSym($('sym').value); $('sym').blur(); } });
-$('sym').addEventListener('change',()=>{ if($('sym').value.trim().toUpperCase()!==state.sym) setSym($('sym').value); });
-$('sym').addEventListener('focus',()=>$('sym').select());
-$('retry').onclick = load;
-window.addEventListener('online',load);
-
-// symbol list from Binance (real tickers, sorted by 24h volume)
-rest('/api/v3/ticker/24hr').then(all=>{
-  const list = all.filter(t=>t.symbol.endsWith('USDT')&&!/(UP|DOWN|BULL|BEAR)USDT$/.test(t.symbol)).sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,400).map(t=>t.symbol);
-  $('symlist').innerHTML = list.map(s=>`<option value="${s}">`).join('');
-}).catch(()=>{});
+refreshWL(); setInterval(refreshWL, 5000);
 
 // ---------- start ----------
-state.sym = localStorage.getItem('tv_sym')||'BTCUSDT';
-state.tf = localStorage.getItem('tv_tf')||'1h';
-if (!TFS.find(t=>t[0]===state.tf)) state.tf='1h';
-syncButtons(); layoutPanes(); load();
-window.__app = state; // for testing
+loadChart();
+if (matchMedia('(max-width: 860px)').matches) $('main').classList.remove('nopanel');
 })();
 </script>
 </body>
