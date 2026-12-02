@@ -86,6 +86,8 @@ for (const k of ['sma20','sma50','sma200','ema20','ema50','ema200']) SER[k] = [m
 SER.vwap = [main.addLineSeries(lineOpt('#e91e63', 2))];
 SER.bb = [main.addLineSeries(lineOpt('#2962ff')), main.addLineSeries(lineOpt('#ff6d00', 1, { lineStyle: 2 })), main.addLineSeries(lineOpt('#2962ff'))];
 const rsiS = rsiC.addLineSeries({ color: '#7e57c2', lineWidth: 2, priceLineVisible: false });
+// invisible whitespace series give the sub-panes one time point per candle, so logical ranges line up with the main chart
+const PAD = [rsiC, macdC].map(c => c.addLineSeries({ visible: false, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }));
 for (const p of [70, 30]) rsiS.createPriceLine({ price: p, color: '#787b86', lineStyle: 2, lineWidth: 1, axisLabelVisible: false });
 const macdH = macdC.addHistogramSeries({ priceLineVisible: false, lastValueVisible: false });
 const macdL = macdC.addLineSeries({ color: '#2962ff', lineWidth: 2, priceLineVisible: false, lastValueVisible: false });
@@ -117,13 +119,14 @@ function vwap(d) { const o = []; let pv = 0, v = 0, key = null; for (const c of 
 const volPt = c => ({ time: c.time, value: c.volume, color: c.close >= c.open ? 'rgba(8,153,129,.5)' : 'rgba(242,54,69,.5)' });
 
 let calc = {}; // time -> value maps of the latest indicator values (legend)
-function applyIndicators(full = true) {
+function applyIndicators(full = true) { equalizeScales();
   const d = S.candles; if (!d.length) return;
   const on = k => S.ind.has(k);
   const put = (s, arr) => { if (full) s.setData(arr); else if (arr.length) s.update(arr[arr.length - 1]); };
   const clear = ss => { if (full) ss.forEach(s => s.setData([])); };
   const nc = {};
   const tail = full ? d : d.slice(-260);
+  if (full) PAD.forEach(s => s.setData(d.map(c => ({ time: c.time })))); else PAD.forEach(s => s.update({ time: d[d.length - 1].time }));
   if (on('vol')) { if (full) vol.setData(d.map(volPt)); else vol.update(volPt(d[d.length - 1])); } else if (full) vol.setData([]);
   for (const k of ['sma20','sma50','sma200','ema20','ema50','ema200']) { if (on(k)) { const a = IND[k].kind === 'sma' ? sma(tail, IND[k].n) : ema(d, IND[k].n); nc[k] = full ? a : a.slice(-2); put(SER[k][0], a); } else clear(SER[k]); }
   if (on('vwap')) { const a = vwap(d); nc.vwap = full ? a : a.slice(-2); put(SER.vwap[0], a); } else clear(SER.vwap);
@@ -134,7 +137,10 @@ function applyIndicators(full = true) {
   else for (const k in nc) { const m = calc[k] || (calc[k] = new Map()); const a = nc[k]; for (let i = Math.max(0, a.length - 2); i < a.length; i++) m.set(a[i].time, a[i].value); }
 }
 let syncing = false;
-function setAllRanges(r) { syncing = true; charts.forEach(c => c.timeScale().setVisibleLogicalRange(r)); syncing = false; }
+// sub-panes must share the main chart's price-scale width, otherwise the same logical range lands on different x pixels
+let eqT = null;
+function equalizeScales() { clearTimeout(eqT); eqT = setTimeout(() => { try { const w = Math.max(72, ...charts.map(c => c.priceScale('right').width())); charts.forEach(c => { if (c.options().rightPriceScale.minimumWidth !== w) c.applyOptions({ rightPriceScale: { minimumWidth: w } }); }); } catch (_e) { } }, 60); }
+function setAllRanges(r) { equalizeScales(); syncing = true; charts.forEach(c => c.timeScale().setVisibleLogicalRange(r)); syncing = false; }
 function layoutPanes() {
   $('rsiPane').classList.toggle('on', S.ind.has('rsi'));
   $('macdPane').classList.toggle('on', S.ind.has('macd'));
@@ -976,6 +982,23 @@ function drawFinding(kind, i) {
   return kind + ':' + i;
 }
 $('anRun').onclick = () => { try { const r = chartTools.analyzeAll(); flash(r.message); } catch (e) { flash('Analysis failed: ' + e.message); } };
+// "Alert" = a command for the box-side alert checker (tv-tools/alerts.mjs), to paste to the Grok bot. Nothing is sent anywhere.
+function alertCommand() {
+  const R = F.res, g = S.hl ? S.hl.split(':') : null, base = `node /workspace/tv-tools/alerts.mjs add --symbol ${S.sym} --tf ${S.tf}`, px = S.candles.length ? S.candles[S.candles.length - 1].close : null, n = v => +(+v).toPrecision(8);
+  if (g && g[0] === 'sr' && R.sr && R.sr.levels[+g[1]]) { const l = R.sr.levels[+g[1]]; return { cmd: `${base} --type level --price ${n(l.mid)}`, what: `close beyond ${l.type} zone ${fp(l.low)}–${fp(l.high)}` }; }
+  if (g && g[0] === 'tl' && R.trendlines && R.trendlines.lines[+g[1]]) { const l = R.trendlines.lines[+g[1]]; return { cmd: `${base} --type trendline --pick ${l.type}`, what: `${l.type} trendline break` }; }
+  if (g && g[0] === 'pat' && R.patterns && R.patterns.patterns[+g[1]]) { const p = R.patterns.patterns[+g[1]]; return { cmd: `${base} --type pattern --pattern ${p.type}`, what: `${p.name.en} breakout / invalidation` }; }
+  if (g && g[0] === 'ew' && R.elliott) { const e = g[1] === 'alt' ? R.elliott.alternate : R.elliott.primary; if (e && px != null) { const v = e.invalidation.price; return { cmd: `node /workspace/tv-tools/alerts.mjs add --symbol ${S.sym} --type price --${v > px ? 'above' : 'below'} ${n(v)} --note "Elliott invalidation"`, what: `Elliott count invalidation ${fp(v)}` }; } }
+  if (R.sr && R.sr.nearestResistance) { const l = R.sr.nearestResistance; return { cmd: `${base} --type level --pick resistance`, what: `close above resistance ${fp(l.low)}–${fp(l.high)}` }; }
+  if (px == null) throw new Error('No live data loaded yet');
+  return { cmd: `node /workspace/tv-tools/alerts.mjs add --symbol ${S.sym} --type price --above ${n(px)}`, what: `price above ${fp(px)} (edit the level)` };
+}
+$('anAlert').onclick = async () => {
+  let a; try { a = alertCommand(); } catch (e) { flash(e.message); return; }
+  const text = `Set this alert: ${a.what}\n${a.cmd}`;
+  try { await navigator.clipboard.writeText(text); flash('Alert command copied – paste it to your Grok bot: ' + a.what); }
+  catch (_e) { window.prompt('Copy this and paste it to your Grok bot:', text); }
+};
 $('anClear').onclick = () => { const r = chartTools.clearAnalysis(); flash(r.message); };
 
 // ---------- rule-based command parser (Hebrew + English) ----------
@@ -1129,5 +1152,5 @@ window.__tvcApi = {
 };
 
 // read-only helpers for automated tests
-window.__tvc = { S, F: () => F, charts: () => charts, showBars(n) { const L = S.candles.length; if (!L) return false; n = Math.max(20, Math.min(L, n | 0)); setAllRanges({ from: L - n, to: L - 1 + Math.max(3, Math.round(n * 0.06)) }); return true; }, toXY, fromXY, paneW, paneH, exportJSON, ts: () => ts(), series: () => series };
+window.__tvc = { S, F: () => F, alertCommand: () => alertCommand(), charts: () => charts, showBars(n) { const L = S.candles.length; if (!L) return false; n = Math.max(20, Math.min(L, n | 0)); setAllRanges({ from: L - n, to: L - 1 + Math.max(3, Math.round(n * 0.06)) }); return true; }, toXY, fromXY, paneW, paneH, exportJSON, ts: () => ts(), series: () => series };
 })();

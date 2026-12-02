@@ -308,7 +308,7 @@ body.mode-remote #remote{display:flex;grid-area:remote;flex-direction:column;gap
       <div id="wlfoot"></div>
     </div>
     <div id="anView" class="view" style="display:none">
-      <h3><span>Technical analysis</span><button class="lnk" id="anRun" title="Run support/resistance, trendlines, channels, patterns and an Elliott proposal on the loaded live candles">Analyze</button><button class="lnk" id="anClear" title="Remove analysis drawings" style="margin-left:6px">Clear</button></h3>
+      <h3><span>Technical analysis</span><button class="lnk" id="anRun" title="Run support/resistance, trendlines, channels, patterns and an Elliott proposal on the loaded live candles">Analyze</button><button class="lnk" id="anClear" title="Remove analysis drawings" style="margin-left:6px">Clear</button><button class="lnk" id="anAlert" title="Copy an alert command for the highlighted finding (or the nearest level) – paste it to your Grok bot" style="margin-left:6px">🔔 Alert</button></h3>
       <div id="anSum"></div>
       <div id="anList"></div>
       <div class="anFoot">Automated, rule-based analysis of live Binance candles. Confidence = how well the geometry fits, not a probability of success. Elliott counts are proposals only. Not financial advice.</div>
@@ -358,7 +358,7 @@ body.mode-remote #remote{display:flex;grid-area:remote;flex-direction:column;gap
 <button id="kioskOff" title="Show toolbars (K)">☰</button>
 <div id="tip"></div>
 <script src="analysis.js?v=9"></script>
-<script src="app.js?v=10"></script>
+<script src="app.js?v=11"></script>
 <script src="voice.js?v=9"></script>
 <script src="vendor/qrcode.js?v=1"></script>
 <script src="vendor/peerjs.min.js?v=1.5.4"></script>
