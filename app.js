@@ -888,6 +888,10 @@ cmd.addEventListener('keydown', async e => {
   }).catch(err => flash('Command failed: ' + err.message));
 });
 let cmdChain = Promise.resolve();
+// on phones the command box gets its own full-width row under the chart
+const mq = matchMedia('(max-width: 860px)'), cmdHome = cmd.parentNode, cmdNext = cmd.nextSibling;
+function placeCmd() { if (mq.matches) $('cmdRow').appendChild(cmd); else cmdHome.insertBefore(cmd, cmdNext); }
+placeCmd(); mq.addEventListener('change', placeCmd);
 cmd.addEventListener('input', () => cmd.classList.remove('bad'));
 document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.matches('input,textarea,select')) { e.preventDefault(); e.stopImmediatePropagation(); cmd.focus(); } }, true);
 

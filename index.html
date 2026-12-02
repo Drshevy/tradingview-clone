@@ -29,6 +29,7 @@ button{font:inherit;color:inherit}
 #cmd{flex:0 1 300px;min-width:150px;height:30px;margin-left:6px;padding:0 10px;background:var(--bg2);border:1px solid var(--border);border-radius:6px;color:var(--text);font:inherit;outline:none}
 #cmd:focus{border-color:var(--accent)}
 #cmd.bad{border-color:var(--down)}
+#cmdRow{display:none}
 select.tb{appearance:none;-webkit-appearance:none;padding:0 10px;background:none}
 select.tb option{background:var(--bg2)}
 /* left drawing toolbar */
@@ -113,13 +114,15 @@ select.tb option{background:var(--bg2)}
 .sec{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:10px 16px 4px}
 @media (max-width:860px){
   html,body{height:auto}
-  #app,#app.nopanel{grid-template-columns:40px minmax(0,1fr);grid-template-rows:44px 72vh 30px auto;grid-template-rows:44px 72dvh 30px auto;grid-template-areas:"top top" "tools chart" "tools bottom" "panel panel";height:auto;gap:0}
+  #app,#app.nopanel{grid-template-columns:40px minmax(0,1fr);grid-template-rows:44px 72vh 30px auto auto;grid-template-rows:44px 72dvh 30px auto auto;grid-template-areas:"top top" "tools chart" "tools bottom" "cmd cmd" "panel panel";height:auto;gap:0}
   #app.nopanel #panel{display:flex}
   #panel{height:460px;border-top:4px solid #0c0e15}
   #panelBtn{display:none}
   .tool{width:36px;height:36px}.tool svg{width:22px;height:22px}
   .subpane{height:96px}
   .hide-m{display:none}
+  #cmdRow{display:flex;grid-area:cmd;padding:6px 8px;background:var(--bg);border-top:4px solid #0c0e15}
+  #cmdRow #cmd{flex:1;margin:0;height:38px;font-size:16px}
   #selbar{top:auto;bottom:8px}
   .legend{font-size:11px;line-height:16px;max-width:calc(100% - 8px)}
   #symBtn{font-size:13px;padding:0 8px 0 4px}
@@ -174,6 +177,7 @@ select.tb option{background:var(--bg2)}
     <span id="clock"><span id="dot"></span><span id="stxt">connecting…</span> · <span id="time"></span></span>
   </div>
 
+  <div id="cmdRow"></div>
   <aside id="panel">
     <h3><span>Watchlist</span><button class="lnk" id="addWl" title="Add the current symbol to the watchlist">+ Add</button></h3>
     <div class="hd"><span>Symbol</span><span>Last</span><span>Chg%</span><span></span></div>
@@ -193,6 +197,6 @@ select.tb option{background:var(--bg2)}
   <div class="list" id="indList"></div>
 </div></div>
 <div id="tip"></div>
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
