@@ -24,3 +24,23 @@ Drawing tools: trend line, ray, extended line, horizontal line/ray, vertical lin
 | `parseCommand(text)`, `runCommand(text)` | rule-based Hebrew and English command parser |
 
 Command box examples (press `/` to focus it): `add RSI`, `remove bollinger`, `ETH 4h`, `ema 50 and macd`, `support 58000`, `clear ai`, `הוסף RSI`, `הסר את הבולינגר`, `ביטקוין יומי`, `סולנה 15 דקות`, `נקה שרטוטי AI`.
+
+## Technical analysis (Phase 2)
+
+`analysis.js` is a standalone engine of pure functions on candle arrays (`[{time, open, high, low, close, volume}]`, oldest first). It runs in the browser (`window.TVAnalysis`) and in Node (`require('./analysis.js')`). The chart always feeds it live Binance candles (up to the last 1000 loaded bars); it never generates data.
+
+| Registry call | What it does |
+|---|---|
+| `chartTools.findSupportResistance(opts)` | ATR zigzag pivots on 3 scales clustered into zones; strength from touches, recency and volume |
+| `chartTools.findTrendlines(opts)` | Lines through pivots with no candle violating them, still near price |
+| `chartTools.findChannels(opts)` | Parallel channels built on valid trendlines (≥2 touches on the opposite side, ≥88% of closes inside) |
+| `chartTools.findPatterns(opts)` | Triangles (asc/desc/sym), double top/bottom, head & shoulders (and inverse), rising/falling wedges, bull/bear flags, rectangle – each with confidence 0–100, target and invalidation |
+| `chartTools.elliottWave(opts)` | Elliott **proposal**: impulse 1-5 (or 1-4 with wave 5 running) or A-B-C, hard rules enforced, Fibonacci guidelines scored, invalidation level, optional alternate count |
+| `chartTools.analyzeAll(opts)` | All of the above, compact drawing |
+| `chartTools.clearAnalysis({kind})`, `getAnalysis()`, `highlightFinding(group)` | Housekeeping |
+
+Each call returns JSON (`result`, `summary.en`, `summary.he`, `drawn`, `asOf`) and draws grouped drawings tagged `source: 'ai'`; one Undo reverts a whole run. The **Analysis** tab in the right panel lists the findings; click one to highlight it on the chart.
+
+Command box phrases: `analyze`, `נתח את הגרף`, `find patterns and resistance`, `מצא תמיכות והתנגדויות`, `elliott`, `ספירת אליוט`, `trendlines`, `channels`, `clear ai`, `clear patterns`.
+
+Confidence measures how well the geometry fits the rules – it is not a probability that the pattern will play out. Not financial advice.

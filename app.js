@@ -361,9 +361,9 @@ const paneH = () => $('mainWrap').clientHeight - ts().height();
 const dkey = sym => LS.draw + sym;
 const validPt = p => p && isFinite(p.t) && isFinite(p.p);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-function sanitize(arr) { return Array.isArray(arr) ? arr.filter(d => d && NEED[d.type] && Array.isArray(d.pts) && d.pts.length === NEED[d.type] && d.pts.every(validPt)).map(d => { const o = { id: String(d.id || uid()), type: d.type, pts: d.pts.map(p => ({ t: +p.t, p: +p.p })), color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : BLUE, width: Math.min(4, Math.max(1, +d.width || 2)), dash: d.dash ? 1 : 0 }; if (typeof d.text === 'string') o.text = d.text.slice(0, 200); o.source = d.source === 'ai' ? 'ai' : 'user'; return o; }) : []; }
+function sanitize(arr) { return Array.isArray(arr) ? arr.filter(d => d && NEED[d.type] && Array.isArray(d.pts) && d.pts.length === NEED[d.type] && d.pts.every(validPt)).map(d => { const o = { id: String(d.id || uid()), type: d.type, pts: d.pts.map(p => ({ t: +p.t, p: +p.p })), color: /^#[0-9a-f]{6}$/i.test(d.color) ? d.color : BLUE, width: Math.min(4, Math.max(1, +d.width || 2)), dash: d.dash ? 1 : 0 }; if (typeof d.text === 'string') o.text = d.text.slice(0, 200); o.source = d.source === 'ai' ? 'ai' : 'user'; if (typeof d.group === 'string' && d.group) o.group = d.group.slice(0, 40); if (d.box) o.box = 1; if (d.dy) o.dy = Math.max(-80, Math.min(80, Math.round(+d.dy) || 0)); return o; }) : []; }
 function loadDrawings() { S.drawings = sanitize(lsGet(dkey(S.sym), [])); S.undo = []; S.redo = []; S.sel = null; S.draft = null; S.drag = null; updateSelbar(); }
-function save() { lsSet(dkey(S.sym), S.drawings); }
+function save() { lsSet(dkey(S.sym), S.drawings); markFindings(); }
 const snap = () => JSON.stringify(S.drawings);
 function mutate(fn) { const before = snap(); fn(); if (snap() !== before) { S.undo.push(before); if (S.undo.length > 200) S.undo.shift(); S.redo = []; save(); } updateSelbar(); }
 function undo() { if (!S.undo.length) return; S.redo.push(snap()); S.drawings = JSON.parse(S.undo.pop()); if (!getSel()) S.sel = null; save(); updateSelbar(); }
@@ -408,7 +408,7 @@ function channelPts(d) {
   return a2 && b2 ? [a, b, a2, b2] : null;
 }
 function rgba(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16 & 255},${n >> 8 & 255},${n & 255},${a})`; }
-const textFont = d => `${12 + d.width * 2}px -apple-system,BlinkMacSystemFont,Roboto,sans-serif`;
+const textFont = d => d.box ? `${d.width > 1 ? 600 : 500} ${10 + d.width}px -apple-system,BlinkMacSystemFont,Roboto,sans-serif` : `${12 + d.width * 2}px -apple-system,BlinkMacSystemFont,Roboto,sans-serif`;
 const barsBetween = (t1, t2) => Math.round(timeToLogical(t2) - timeToLogical(t1));
 function durLabel(sec) { sec = Math.abs(sec); const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`; }
 
@@ -433,7 +433,7 @@ function hitBody(d, p, tol) {
     case 'rect': case 'measure': { const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x), y1 = Math.min(a.y, b.y), y2 = Math.max(a.y, b.y); return p.x >= x1 - tol && p.x <= x2 + tol && p.y >= y1 - tol && p.y <= y2 + tol; }
     case 'fib': { const x1 = Math.min(a.x, b.x), x2 = Math.max(a.x, b.x); if (p.x < x1 - tol || p.x > x2 + tol) return false; if (distSeg(p, a, b) <= tol) return true; return FIB.some(l => { const y = series.priceToCoordinate(d.pts[1].p + (d.pts[0].p - d.pts[1].p) * l); return y != null && Math.abs(p.y - y) <= tol; }); }
     case 'channel': { const c = channelPts(d); if (!c) return false; if (distSeg(p, c[0], c[1]) <= tol || distSeg(p, c[2], c[3]) <= tol) return true; if (c[1].x === c[0].x) return false; const x1 = Math.min(c[0].x, c[1].x), x2 = Math.max(c[0].x, c[1].x); if (p.x < x1 || p.x > x2) return false; const t = (p.x - c[0].x) / (c[1].x - c[0].x), y1 = c[0].y + t * (c[1].y - c[0].y), y2 = c[2].y + t * (c[3].y - c[2].y); return p.y >= Math.min(y1, y2) && p.y <= Math.max(y1, y2); }
-    case 'text': { ctx.font = textFont(d); const w = ctx.measureText(d.text || '').width, h = 12 + d.width * 2; return p.x >= a.x - 4 && p.x <= a.x + w + 4 && p.y >= a.y - h - 4 && p.y <= a.y + 6; }
+    case 'text': { ctx.font = textFont(d); const w = ctx.measureText(d.text || '').width, h = d.box ? 12 + d.width : 12 + d.width * 2, y = a.y + (d.dy || 0); return p.x >= a.x - 4 && p.x <= a.x + w + 4 && p.y >= y - h - 4 && p.y <= y + 6; }
   }
   return false;
 }
@@ -449,7 +449,12 @@ function render() {
   if (!S.candles.length || !series) return;
   const pw = paneW(), ph = paneH();
   ctx.save(); ctx.beginPath(); ctx.rect(0, 0, pw, ph); ctx.clip();
-  if (!S.hidden) for (const d of S.drawings) drawOne(d, d.id === S.sel);
+  if (!S.hidden) for (const d of S.drawings) {
+    if (!S.hl) { drawOne(d, d.id === S.sel); continue; }
+    const on = d.group === S.hl; ctx.save();
+    if (on) { ctx.shadowColor = d.color; ctx.shadowBlur = 10; } else if (d.source === 'ai') ctx.globalAlpha = 0.18;
+    drawOne(on && d.type !== 'text' ? Object.assign({}, d, { width: Math.min(4, d.width + 1) }) : d, d.id === S.sel); ctx.restore();
+  }
   if (S.draft) drawOne(Object.assign({ color: S.style.color, width: S.style.width, dash: S.style.dash }, S.draft), true);
   ctx.restore();
   if (!S.hidden) for (const h of S.drawings) if ((h.type === 'hline' || h.type === 'hray') && h.id !== S.sel) { const y = series.priceToCoordinate(h.pts[0].p); if (y != null && y >= 0 && y <= ph) label(fp(h.pts[0].p), pw + 1, y, h.color); }
@@ -461,7 +466,7 @@ function label(txt, x, y, bg, align) { ctx.font = '11px -apple-system,Roboto,san
 function handle(p, color) { ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI * 2); ctx.fillStyle = '#131722'; ctx.fill(); ctx.lineWidth = 1.5; ctx.setLineDash([]); ctx.strokeStyle = color; ctx.stroke(); }
 function drawOne(d, selected) {
   const P = d.pts.map(toXY); if (P.some(x => !x)) return;
-  const [a, b] = P, pw = paneW(), ph = paneH();
+  let [a, b] = P; const pw = paneW(), ph = paneH();
   ctx.strokeStyle = d.color; ctx.lineWidth = d.width; ctx.setLineDash(d.dash ? [6, 4] : []); ctx.lineCap = 'round';
   switch (d.type) {
     case 'trend': seg(a, b); break;
@@ -495,9 +500,9 @@ function drawOne(d, selected) {
       ctx.fillStyle = col; ctx.fillRect(mx - tw / 2, ly - 10, tw, 20); ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(txt, mx - tw / 2 + 6, ly);
       break;
     }
-    case 'text': { ctx.font = textFont(d); ctx.fillStyle = d.color; ctx.textBaseline = 'alphabetic'; ctx.fillText(d.text || '', a.x, a.y); if (selected) { const w = ctx.measureText(d.text || '').width; ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeRect(a.x - 3, a.y - 14 - d.width * 2, w + 6, 18 + d.width * 2); } break; }
+    case 'text': { if (d.dy) a = { x: a.x, y: a.y + d.dy }; ctx.font = textFont(d); if (d.box) { const w = ctx.measureText(d.text || '').width, h = 12 + d.width; ctx.fillStyle = 'rgba(19,23,34,0.82)'; ctx.fillRect(a.x - 3, a.y - h, w + 6, h + 4); ctx.lineWidth = 1; ctx.setLineDash([]); ctx.strokeStyle = rgba(d.color, 0.7); ctx.strokeRect(a.x - 3, a.y - h, w + 6, h + 4); } ctx.fillStyle = d.color; ctx.textBaseline = 'alphabetic'; ctx.fillText(d.text || '', a.x, a.y - (d.box ? 1 : 0)); if (selected) { const w = ctx.measureText(d.text || '').width; ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeRect(a.x - 3, a.y - 14 - d.width * 2, w + 6, 18 + d.width * 2); } break; }
   }
-  if (d.source === 'ai' && d.id) { ctx.font = '10px -apple-system,Roboto,sans-serif'; ctx.fillStyle = rgba(d.color, 0.85); ctx.textBaseline = 'bottom'; const q = d.type === 'hline' ? { x: 6, y: a.y } : a; ctx.fillText('AI', q.x + 4, q.y - 3); }
+  if (d.source === 'ai' && d.id && !d.group) { ctx.font = '10px -apple-system,Roboto,sans-serif'; ctx.fillStyle = rgba(d.color, 0.85); ctx.textBaseline = 'bottom'; const q = d.type === 'hline' ? { x: 6, y: a.y } : a; ctx.fillText('AI', q.x + 4, q.y - 3); }
   if (selected) { ctx.setLineDash([]); P.forEach(p => handle(p, d.color)); }
 }
 function axisLabels(d, pw, ph) {
@@ -695,7 +700,7 @@ function syncTop() {
 function setSymbol(s) {
   s = String(s).toUpperCase().replace(/^BINANCE:/, '').replace(/[^A-Z0-9]/g, ''); if (!s) return Promise.resolve();
   if (s === S.sym && S.candles.length) return Promise.resolve();
-  S.sym = s; t24 = null; lsSet(LS.sym, s); loadDrawings(); syncTop();
+  S.sym = s; t24 = null; lsSet(LS.sym, s); S.hl = null; loadDrawings(); syncTop(); renderFindings();
   if (location.search) history.replaceState(null, '', location.pathname);
   return load();
 }
@@ -793,6 +798,178 @@ const chartTools = {
 };
 window.chartTools = chartTools;
 
+// ======================================================================
+//        PHASE 2 – technical analysis (engine in analysis.js, pure functions)
+// ======================================================================
+const AN_FNS = ['findSupportResistance', 'findTrendlines', 'findChannels', 'findPatterns', 'elliottWave', 'analyzeAll'];
+const AN_KIND = { findSupportResistance: 'sr', findTrendlines: 'tl', findChannels: 'ch', findPatterns: 'pat', elliottWave: 'ew' };
+const AN_TITLE = { sr: ['Support / resistance', 'תמיכות והתנגדויות'], tl: ['Trendlines', 'קווי מגמה'], ch: ['Channels', 'תעלות'], pat: ['Patterns', 'תבניות'], ew: ['Elliott wave (proposal)', 'גלי אליוט (הצעה)'] };
+const C_UP = '#089981', C_DN = '#f23645', C_NEU = '#ff9800', C_EW = '#e040fb', C_ALT = '#8d99ae', C_INV = '#b2b5be';
+function analysisKinds(c) {
+  const out = [];
+  if (/(analy[sz]e|analysis|\bta\b|נתח|תנתח|לנתח|ניתוח)/.test(c)) out.push('analyzeAll');
+  if (/(elliott?|eliott?|אליוט|גלים|ספירת גל|ספירה)/.test(c)) out.push('elliottWave');
+  if (/(pattern|תבני|פטרן|פאטרן)/.test(c)) out.push('findPatterns');
+  if (/(channels?\b|תעלה|תעלות|ערוץ|ערוצים)/.test(c)) out.push('findChannels');
+  if (/(trend ?lines?|trendline|קווי מגמה|קו מגמה|קווי טרנד)/.test(c)) out.push('findTrendlines');
+  if (/(support|resistance|s\/r|\bsr\b|levels|תמיכ|התנגד|רמות|רמה)/.test(c)) out.push('findSupportResistance');
+  if (out.length && /(clear|remove|delete|hide|נקה|תנקה|מחק|תמחק|הסר|תסיר|הסתר)/.test(c)) return out.map(f => f === 'analyzeAll' ? 'clearAnalysis' : 'clearAnalysis:' + AN_KIND[f]);
+  return out;
+}
+const akey = s => 'tvc3_analysis_' + s;
+let F = null; // findings for the current symbol: {sym, meta:{kind:{tf,at,price}}, res:{sr,trendlines,channels,patterns,elliott}}
+function loadFindings() { const f = lsGet(akey(S.sym), null); F = f && f.sym === S.sym && f.res ? f : { sym: S.sym, meta: {}, res: {} }; }
+function saveFindings() { lsSet(akey(S.sym), F); }
+function anCandles() {
+  if (!window.TVAnalysis) throw new Error('Analysis engine (analysis.js) not loaded');
+  if (S.candles.length < 50) throw new Error('Not enough live market data loaded for analysis');
+  return S.candles.slice(-1000).map(c => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume }));
+}
+function shape(type, pts, o) { return sanitize([Object.assign({ id: uid(), type, pts, width: 2, source: 'ai' }, o)])[0]; }
+const P = q => ({ t: q.t, p: q.p });
+function pickIdx(kind, r, lim) {
+  const all = n => [...Array(n).keys()];
+  if (kind === 'sr') { const L = r.levels.map((l, i) => [l, i]), up = L.filter(([l]) => l.mid >= r.price).sort((a, b) => a[0].mid - b[0].mid), dn = L.filter(([l]) => l.mid < r.price).sort((a, b) => b[0].mid - a[0].mid); const h = Math.ceil((lim.sr || 6) / 2); return up.slice(0, h).concat(dn.slice(0, h)).map(x => x[1]); }
+  if (kind === 'tl') return all(r.lines.length).slice(0, lim.tl || 4);
+  if (kind === 'ch') return all(r.channels.length).slice(0, lim.ch || 2);
+  if (kind === 'pat') return all(r.patterns.length).slice(0, lim.pat || 3);
+  if (kind === 'ew') return [r.primary ? 'primary' : null, r.alternate && lim.ewAlt !== false ? 'alt' : null].filter(Boolean);
+  return [];
+}
+function buildDrawings(kind, r, c, idx) {
+  const n = c.length, bs = tfSec(), last = c[n - 1].time, out = [], push = (...d) => d.forEach(x => x && out.push(x));
+  if (kind === 'sr') r.levels.forEach((l, k) => { if (!idx.includes(k)) return;
+    const g = 'sr:' + k, col = l.type === 'support' ? C_UP : l.type === 'resistance' ? C_DN : C_NEU, t0 = Math.max(l.firstTime, c[Math.max(0, n - 300)].time);
+    push(shape('rect', [{ t: t0, p: l.high }, { t: last + 25 * bs, p: l.low }], { color: col, width: 1, group: g }),
+      shape('text', [{ t: last + 3 * bs, p: l.high }], { color: col, width: 1, box: 1, group: g, text: `${l.type === 'support' ? 'S' : l.type === 'resistance' ? 'R' : 'P'} ${fp(l.mid)} · ${l.strength}` }));
+  });
+  if (kind === 'tl') r.lines.forEach((l, k) => { if (!idx.includes(k)) return;
+    const g = 'tl:' + k, col = l.type === 'support' ? C_UP : C_DN;
+    push(shape('ray', [P(l.from), P(l.through)], { color: col, width: 2, group: g }), shape('text', [{ t: l.to.t + 2 * bs, p: l.to.p }], { color: col, width: 1, box: 1, group: g, text: `TL ${l.touches}×` }));
+  });
+  if (kind === 'ch') r.channels.forEach((ch, k) => { if (!idx.includes(k)) return;
+    const g = 'ch:' + k, baseNow = ch.baseType === 'support' ? ch.lowerNow : ch.upperNow;
+    push(shape('channel', [P(ch.from), { t: last, p: baseNow }, P(ch.through)], { color: '#2962ff', width: 1, group: g }),
+      shape('text', [{ t: last + 2 * bs, p: ch.upperNow }], { color: '#2962ff', width: 1, box: 1, group: g, text: `${ch.direction} channel` }));
+  });
+  if (kind === 'pat') r.patterns.forEach((p, k) => { if (!idx.includes(k)) return;
+    const g = 'pat:' + k, col = p.bias === 'bullish' ? C_UP : p.bias === 'bearish' ? C_DN : C_NEU, end = c[Math.min(n - 1, p.endIndex)].time;
+    if (p.pole) push(shape('trend', [P(p.pole[0]), P(p.pole[1])], { color: col, width: 2, group: g }));
+    if (p.upper) push(shape('trend', [P(p.upper[0]), P(p.upper[1])], { color: col, width: 2, group: g }), shape('trend', [P(p.lower[0]), P(p.lower[1])], { color: col, width: 2, group: g }));
+    else { for (let j = 1; j < p.points.length; j++) push(shape('trend', [P(p.points[j - 1]), P(p.points[j])], { color: col, width: 2, group: g })); }
+    if (p.neckline) push(shape('trend', [P(p.neckline[0]), P(p.neckline[1])], { color: col, width: 1, dash: 1, group: g }));
+    if (p.target != null) push(shape('hray', [{ t: end, p: p.target }], { color: col, width: 1, dash: 1, group: g }), shape('text', [{ t: last + 2 * bs, p: p.target }], { color: col, width: 1, box: 1, group: g, text: `Target ${fp(p.target)}` }));
+    if (p.invalidation != null) push(shape('hray', [{ t: end, p: p.invalidation }], { color: C_INV, width: 1, dash: 1, group: g }), shape('text', [{ t: last + 2 * bs, p: p.invalidation }], { color: C_INV, width: 1, box: 1, group: g, text: `Invalid ${fp(p.invalidation)}` }));
+    const pts = (p.upper ? p.upper : []).concat(p.points || []), top = pts.reduce((a, b) => b.p > a.p ? b : a, pts[0]);
+    push(shape('text', [{ t: pts.reduce((a, b) => Math.min(a, b.t), Infinity), p: top.p }], { dy: -10, color: col, width: 2, box: 1, group: g, text: `${p.name.en} · ${p.confidence}%` }));
+  });
+  if (kind === 'ew') [['primary', r.primary, C_EW], ['alt', r.alternate, C_ALT]].forEach(([nm, e, col]) => {
+    if (!e || !idx.includes(nm)) return; const g = 'ew:' + nm, alt = nm === 'alt', W = e.waves;
+    for (let j = 1; j < W.length; j++) push(shape('trend', [P(W[j - 1]), P(W[j])], { color: col, width: alt ? 1 : 2, dash: alt || W[j].label === '5?' ? 1 : 0, group: g }));
+    W.forEach((w, j) => {
+      if (w.label === '0') return;
+      const high = j === 0 ? w.p > W[1].p : w.p > W[j - 1].p, txt = alt ? `${w.label.replace('?', '')}′` : `(${w.label})`;
+      push(shape('text', [{ t: w.t, p: w.p }], { color: col, width: alt ? 1 : 2, box: 1, group: g, text: txt, dy: (high ? -8 : 22) * (alt ? 2.2 : 1) }));
+    });
+    push(shape('hray', [{ t: W[W.length - 1].t, p: e.invalidation.price }], { color: alt ? C_ALT : C_DN, width: 1, dash: 1, group: g }),
+      shape('text', [{ t: last + 2 * bs, p: e.invalidation.price }], { color: alt ? C_ALT : C_DN, width: 1, box: 1, group: g, text: `${alt ? 'Alt' : 'EW'} invalidation ${fp(e.invalidation.price)}` }));
+    if (!alt) push(shape('text', [{ t: W[0].t, p: W[0].p }], { dy: W[0].p > W[1].p ? -10 : 24, color: col, width: 1, box: 1, group: g, text: `Elliott PROPOSAL · ${e.kind === 'impulse' ? 'impulse' : 'A-B-C'} · score ${e.score}` }));
+  });
+  return out;
+}
+const RES_KEY = { sr: 'sr', tl: 'trendlines', ch: 'channels', pat: 'patterns', ew: 'elliott' };
+function runAnalysis(kinds, opts = {}) {
+  const c = anCandles(), TA = window.TVAnalysis, ctx = { symbol: S.sym, timeframe: S.tf };
+  const eng = { sr: () => TA.supportResistance(c, opts), tl: () => TA.trendlines(c, opts), ch: () => TA.channels(c, opts), pat: () => TA.patterns(c, opts), ew: () => TA.elliott(c, opts) };
+  const res = {}, draws = [];
+  const lim = Object.assign(kinds.length > 1 ? { sr: 4, tl: 2, ch: 1, pat: 2, ewAlt: false } : {}, opts.limits || {}), drawn = {};
+  for (const k of kinds) { const r = res[RES_KEY[k]] = eng[k](); drawn[k] = opts.draw === false ? [] : pickIdx(k, r, lim); draws.push(...buildDrawings(k, r, c, drawn[k])); }
+  if (opts.draw !== false) mutate(() => { S.drawings = S.drawings.filter(d => !(d.source === 'ai' && d.group && kinds.includes(d.group.split(':')[0]))).concat(draws); });
+  if (S.hl && kinds.includes(S.hl.split(':')[0])) S.hl = null;
+  const at = c[c.length - 1].time, price = c[c.length - 1].close;
+  for (const k of kinds) { F.res[RES_KEY[k]] = res[RES_KEY[k]]; F.meta[k] = { tf: S.tf, at, price, drawn: drawn[k] }; }
+  saveFindings(); renderFindings();
+  const summary = TA.summarize(res, ctx);
+  const counts = [res.sr && `${res.sr.levels.length} S/R`, res.trendlines && `${res.trendlines.lines.length} trendlines`, res.channels && `${res.channels.channels.length} channels`, res.patterns && `${res.patterns.patterns.length} patterns`, res.elliott && (res.elliott.primary ? 'Elliott proposal' : 'no valid Elliott count')].filter(Boolean).join(', ');
+  return Object.assign({ symbol: S.sym, timeframe: S.tf, asOf: at, price, candles: c.length, drawn: draws.length, summary, message: `${S.sym} ${S.tf}: ${counts} – see Analysis panel` }, kinds.length === 1 ? { result: res[RES_KEY[kinds[0]]] } : { result: res });
+}
+function clearAnalysis(kind) {
+  const ks = kind ? [kind] : Object.keys(RES_KEY), n = S.drawings.length;
+  mutate(() => { S.drawings = S.drawings.filter(d => !(d.source === 'ai' && d.group && ks.includes(d.group.split(':')[0]))); });
+  for (const k of ks) { delete F.res[RES_KEY[k]]; delete F.meta[k]; }
+  S.hl = null; saveFindings(); renderFindings(); return n - S.drawings.length;
+}
+// ---------- analysis panel ----------
+function findingItems() {
+  const R = F.res, items = [];
+  const range = (a, b) => ({ t0: a, t1: b }), dr = (k, i) => !F.meta[k] || !F.meta[k].drawn || F.meta[k].drawn.includes(i);
+  if (R.elliott) [['primary', R.elliott.primary], ['alt', R.elliott.alternate]].forEach(([nm, e]) => { if (!e) return; const W = e.waves;
+    items.push(Object.assign({ kind: 'ew', idx: nm, group: dr('ew', nm) ? 'ew:' + nm : null, conf: e.score, title: `${nm === 'alt' ? 'Alternate: ' : ''}${e.kind === 'impulse' ? `${e.direction} impulse ${e.complete ? '1-5' : '1-4, wave 5 in progress'}` : `A-B-C correction ${e.direction}`}`,
+      he: e.next.he, sub: `${e.next.en} Invalidation ${fp(e.invalidation.price)}.` }, range(W[0].t, W[W.length - 1].t))); });
+  if (R.patterns) R.patterns.patterns.forEach((p, k) => items.push(Object.assign({ kind: 'pat', idx: k, group: dr('pat', k) ? 'pat:' + k : null, conf: p.confidence, title: `${p.name.en} – ${p.status}`, he: p.name.he,
+    sub: [p.target != null && `target ${fp(p.target)}`, p.invalidation != null && `invalid ${fp(p.invalidation)}`].filter(Boolean).join(' · ') }, range((p.pole || p.upper || p.points)[0].t, F.meta.pat ? F.meta.pat.at : p.points[p.points.length - 1].t))));
+  if (R.sr) R.sr.levels.forEach((l, k) => items.push(Object.assign({ kind: 'sr', idx: k, group: dr('sr', k) ? 'sr:' + k : null, conf: l.strength, title: `${l.type[0].toUpperCase() + l.type.slice(1)} ${fp(l.low)} – ${fp(l.high)}`, he: l.type === 'support' ? 'תמיכה' : l.type === 'resistance' ? 'התנגדות' : 'אזור ציר',
+    sub: `${l.touches} touches · ${l.distanceATR} ATR away` }, range(l.firstTime, l.lastTime))));
+  if (R.trendlines) R.trendlines.lines.forEach((l, k) => items.push(Object.assign({ kind: 'tl', idx: k, group: dr('tl', k) ? 'tl:' + k : null, conf: l.score, title: `${l.type === 'support' ? 'Support' : 'Resistance'} trendline, now ${fp(l.priceNow)}`, he: l.type === 'support' ? 'קו מגמה תומך' : 'קו מגמה מתנגד', sub: `${l.touches} touches` }, range(l.from.t, l.to.t))));
+  if (R.channels) R.channels.channels.forEach((ch, k) => items.push(Object.assign({ kind: 'ch', idx: k, group: dr('ch', k) ? 'ch:' + k : null, conf: ch.score, title: `${ch.direction[0].toUpperCase() + ch.direction.slice(1)} channel ${fp(ch.lowerNow)} – ${fp(ch.upperNow)}`, he: { ascending: 'תעלה עולה', descending: 'תעלה יורדת', horizontal: 'תעלה אופקית' }[ch.direction], sub: `${ch.touches.base}+${ch.touches.opposite} touches` }, range(ch.from.t, F.meta.ch ? F.meta.ch.at : ch.to.t))));
+  return items;
+}
+const escH = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+function renderFindings() {
+  if (!F || F.sym !== S.sym) loadFindings();
+  const box = $('anList'); if (!box) return;
+  const items = findingItems(), kinds = Object.keys(F.meta);
+  if (!items.length && !kinds.length) { box.innerHTML = `<div class="anEmpty">No analysis yet for ${S.sym}.<br>Press <b>Analyze</b> or type <i>analyze</i> / <i>נתח את הגרף</i> in the command box.</div>`; $('anSum').textContent = ''; return; }
+  const sum = window.TVAnalysis ? window.TVAnalysis.summarize(F.res, { symbol: S.sym }) : { en: '', he: '' };
+  $('anSum').innerHTML = `<div dir="rtl">${escH(sum.he)}</div><div>${escH(sum.en)}</div>`;
+  let html = '';
+  for (const k of ['ew', 'pat', 'sr', 'tl', 'ch']) {
+    if (!F.meta[k]) continue; const m = F.meta[k], its = items.filter(x => x.kind === k);
+    html += `<div class="anSec">${AN_TITLE[k][0]} <span dir="rtl">· ${AN_TITLE[k][1]}</span><small>${m.tf} · ${fDate.format(new Date(m.at * 1000))}</small></div>`;
+    if (!its.length) html += `<div class="anNone">${k === 'ew' ? 'No count satisfies the hard rules' : 'Nothing clear found'}</div>`;
+    for (const it of its) html += `<div class="anIt${it.group ? '' : ' nodraw'}${S.hl && S.hl === it.group ? ' on' : ''}" data-g="${it.group || ''}" data-k="${it.kind}" data-i="${it.idx}" title="${it.group ? 'Highlight on chart' : 'Not drawn – click to draw it'}" data-t0="${it.t0}" data-t1="${it.t1}"><span class="cf" style="--v:${it.conf}">${it.conf}</span><span class="tx"><b>${escH(it.title)}</b><span dir="rtl">${escH(it.he)}</span><small>${escH(it.sub)}</small></span></div>`;
+  }
+  box.innerHTML = html; markFindings();
+}
+function markFindings() { const box = $('anList'); if (!box) return; const have = new Set(S.drawings.map(d => d.group).filter(Boolean)); box.querySelectorAll('.anIt').forEach(el => { el.classList.toggle('gone', !!el.dataset.g && !have.has(el.dataset.g)); el.classList.toggle('on', !!S.hl && el.dataset.g === S.hl); }); }
+function highlight(group, t0, t1) {
+  S.hl = S.hl === group ? null : group; markFindings();
+  if (S.hl && t0 != null && S.candles.length) { const l0 = timeToLogical(t0), l1 = Math.max(timeToLogical(t1), S.candles.length - 1), pad = Math.max(8, (l1 - l0) * 0.15); setAllRanges({ from: l0 - pad, to: l1 + pad * 1.6 }); }
+  return S.hl;
+}
+Object.assign(chartTools, {
+  version: 2,
+  findSupportResistance: (o = {}) => runAnalysis(['sr'], o),
+  findTrendlines: (o = {}) => runAnalysis(['tl'], o),
+  findChannels: (o = {}) => runAnalysis(['ch'], o),
+  findPatterns: (o = {}) => runAnalysis(['pat'], o),
+  elliottWave: (o = {}) => runAnalysis(['ew'], o),
+  analyzeAll: (o = {}) => runAnalysis(['sr', 'tl', 'ch', 'pat', 'ew'], o),
+  clearAnalysis: (o = {}) => { const k = typeof o === 'string' ? o : o.kind; if (k && !RES_KEY[k]) throw new Error('kind must be one of sr, tl, ch, pat, ew'); const n = clearAnalysis(k); return { removed: n, message: `cleared ${n} analysis drawing(s)` }; },
+  getAnalysis: () => JSON.parse(JSON.stringify({ symbol: S.sym, meta: F.meta, results: F.res, items: findingItems() })),
+  highlightFinding: group => highlight(group, ...(() => { const it = findingItems().find(x => x.group === group); return it ? [it.t0, it.t1] : []; })())
+});
+for (const k of Object.keys(RES_KEY)) chartTools['clearAnalysis:' + k] = () => chartTools.clearAnalysis({ kind: k });
+// AI clear also clears the findings list
+const _clear = chartTools.clearDrawings;
+chartTools.clearDrawings = (f = {}) => { const r = _clear(f); if (!f.source || f.source === 'ai') { F.res = {}; F.meta = {}; S.hl = null; saveFindings(); renderFindings(); } return r; };
+// panel tabs
+function setTab(t) { lsSet('tvc3_tab', t); document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); $('wlView').style.display = t === 'wl' ? '' : 'none'; $('anView').style.display = t === 'an' ? '' : 'none'; }
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => setTab(b.dataset.tab));
+setTab(lsGet('tvc3_tab', 'wl'));
+$('anList').addEventListener('click', e => { const it = e.target.closest('.anIt'); if (!it) return; try { const g = it.dataset.g || drawFinding(it.dataset.k, it.dataset.k === 'ew' ? it.dataset.i : +it.dataset.i); if (g) highlight(g, +it.dataset.t0, +it.dataset.t1); } catch (err) { flash(err.message); } });
+// draw a listed finding that the compact analyzeAll view left off the chart
+function drawFinding(kind, i) {
+  const r = F.res[RES_KEY[kind]], m = F.meta[kind]; if (!r || !m) return null;
+  if (m.tf !== S.tf) throw new Error(`This finding was computed on ${m.tf} – switch to ${m.tf} or re-run the analysis`);
+  const c = anCandles(), d = buildDrawings(kind, r, c, [i]); if (!d.length) return null;
+  mutate(() => { S.drawings = S.drawings.concat(d); });
+  m.drawn = (m.drawn || []).concat([i]); saveFindings(); renderFindings();
+  return kind + ':' + i;
+}
+$('anRun').onclick = () => { try { const r = chartTools.analyzeAll(); flash(r.message); } catch (e) { flash('Analysis failed: ' + e.message); } };
+$('anClear').onclick = () => { const r = chartTools.clearAnalysis(); flash(r.message); };
+
 // ---------- rule-based command parser (Hebrew + English) ----------
 const HEB_SYMBOLS = { 'ביטקוין': 'BTC', 'ביטכוין': 'BTC', 'אתריום': 'ETH', "את'ריום": 'ETH', 'איתריום': 'ETH', 'סולנה': 'SOL', 'ריפל': 'XRP', 'דוג': 'DOGE', "דוג'": 'DOGE', 'דוגקוין': 'DOGE', 'קרדנו': 'ADA', 'ביננס': 'BNB', 'לייטקוין': 'LTC', 'פולקדוט': 'DOT', 'אבלנץ': 'AVAX', "צ'יינלינק": 'LINK', 'טון': 'TON' };
 const COMMON = ['BTC','ETH','SOL','BNB','XRP','DOGE','ADA','AVAX','LINK','TON','DOT','LTC','TRX','SHIB','PEPE','NEAR','APT','ARB','OP','SUI','MATIC','POL','UNI','ATOM','FIL','ETC','BCH','XLM','INJ','SEI','TIA','WIF','FET','RNDR','RENDER'];
@@ -843,7 +1020,9 @@ function parseCommand(text) {
       const num = toks.map(parseNum).find(n => n != null && n > 0);
       if (num != null) { const lab = /(support|תמיכה)/.test(c) ? 'Support' : /(resistance|התנגדות)/.test(c) ? 'Resistance' : null; actions.push({ fn: 'drawHorizontal', args: [{ price: num, color: lab === 'Support' ? '#089981' : lab === 'Resistance' ? '#f23645' : '#ff9800', source: 'ai' }] }); continue; }
     }
-    let used = false;
+    const an = analysisKinds(c);
+    if (an.length) { for (const fn of an) actions.push({ fn, args: [{}] }); if (!toks.some(t => tfToken(t) || symToken(t) || IND_WORDS.some(([r]) => r.test(t)))) continue; }
+    let used = an.length > 0;
     for (let i = 0; i < toks.length; i++) {
       const t = toks[i];
       if (ADD_RE.test(t)) { verb = 'add'; continue; }
@@ -859,7 +1038,15 @@ function parseCommand(text) {
     if (!used) actions.push({ fn: 'unknown', args: [clause] });
   }
   // symbol before timeframe so "4h ETH" also works
-  return actions.sort((a, b) => (a.fn === 'setSymbol' ? -1 : 0) - (b.fn === 'setSymbol' ? -1 : 0));
+  const rank = a => a.fn === 'setSymbol' ? 0 : a.fn === 'setTimeframe' ? 1 : AN_FNS.includes(a.fn) ? 3 : 2;
+  const sorted = actions.map((a, i) => [a, i]).sort((x, y) => rank(x[0]) - rank(y[0]) || x[1] - y[1]).map(x => x[0]);
+  // drop repeated analysis requests; analyzeAll already covers the single ones
+  const hasAll = sorted.some(a => a.fn === 'analyzeAll');
+  const same = (a, b) => a.fn === b.fn && JSON.stringify(a.args) === JSON.stringify(b.args);
+  return sorted.filter((a, i) => {
+    if (hasAll && AN_FNS.includes(a.fn) && a.fn !== 'analyzeAll') return false;
+    return AN_FNS.includes(a.fn) ? !sorted.slice(0, i).some(b => same(a, b)) : !(i > 0 && same(a, sorted[i - 1]));
+  });
 }
 async function runCommand(text) {
   const actions = parseCommand(text), out = [];
@@ -870,7 +1057,8 @@ async function runCommand(text) {
     catch (e) { out.push({ action: a, ok: false, error: e.message }); }
   }
   const ok = out.every(r => r.ok);
-  const describe = r => r.ok ? ({ addIndicator: `+ ${IND[r.result] ? IND[r.result].name : r.result}`, removeIndicator: `− ${IND[r.result] ? IND[r.result].name : r.result}`, setSymbol: r.result, setTimeframe: r.result, clearDrawings: `cleared ${r.result} drawing(s)`, drawHorizontal: `line at ${fp(r.action.args[0].price)}`, undo: 'undo', redo: 'redo', snapshot: 'snapshot saved' }[r.action.fn] || r.action.fn) : '⚠ ' + r.error;
+  if (out.some(r => r.ok && (AN_FNS.includes(r.action.fn) || /^clearAnalysis/.test(r.action.fn)))) setTab('an');
+  const describe = r => r.ok ? ({ addIndicator: `+ ${IND[r.result] ? IND[r.result].name : r.result}`, removeIndicator: `− ${IND[r.result] ? IND[r.result].name : r.result}`, setSymbol: r.result, setTimeframe: r.result, clearDrawings: `cleared ${r.result} drawing(s)`, ...Object.fromEntries(AN_FNS.map(f => [f, r.result && r.result.message])), ...Object.fromEntries(['clearAnalysis', ...Object.keys(RES_KEY).map(k => 'clearAnalysis:' + k)].map(f => [f, r.result && r.result.message])), drawHorizontal: `line at ${fp(r.action.args[0].price)}`, undo: 'undo', redo: 'redo', snapshot: 'snapshot saved' }[r.action.fn] || r.action.fn) : '⚠ ' + r.error;
   const message = out.map(r => describe(Object.assign({}, r, { result: r.result }))).join(' · ');
   return { ok, results: out, message };
 }
@@ -896,8 +1084,8 @@ cmd.addEventListener('input', () => cmd.classList.remove('bad'));
 document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.matches('input,textarea,select')) { e.preventDefault(); e.stopImmediatePropagation(); cmd.focus(); } }, true);
 
 // ---------- start ----------
-makeMainSeries(); loadDrawings(); syncTop(); syncTools(); layoutPanes(); renderWatch(); load();
+makeMainSeries(); loadDrawings(); loadFindings(); renderFindings(); syncTop(); syncTools(); layoutPanes(); renderWatch(); load();
 
 // read-only helpers for automated tests
-window.__tvc = { S, toXY, fromXY, paneW, paneH, exportJSON, ts: () => ts(), series: () => series };
+window.__tvc = { S, F: () => F, toXY, fromXY, paneW, paneH, exportJSON, ts: () => ts(), series: () => series };
 })();

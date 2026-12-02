@@ -89,6 +89,28 @@ select.tb option{background:var(--bg2)}
 .row .p,.row .c{text-align:right;font-variant-numeric:tabular-nums}
 .row .rm{visibility:hidden;background:none;border:0;color:var(--muted);cursor:pointer;padding:0}
 .row:hover .rm{visibility:visible}
+/* panel tabs + analysis */
+.tabs{display:flex;border-bottom:1px solid var(--border);flex:none}
+.tabs button{flex:1;background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);padding:10px 6px;font:inherit;font-size:13px;cursor:pointer}
+.tabs button.on{color:var(--text);border-bottom-color:var(--accent)}
+.view{display:flex;flex-direction:column;min-height:0;flex:1}
+#anSum{max-height:32%;overflow:auto;flex:none;padding:0 12px 8px;font-size:12px;line-height:1.5;color:var(--text);border-bottom:1px solid var(--border)}
+#anSum div{margin-bottom:4px}
+#anSum div[dir=rtl]{color:#d1d4dc}
+#anList{overflow:auto;flex:1;min-height:0}
+.anSec{padding:10px 12px 4px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;display:flex;gap:4px;align-items:baseline}
+.anSec small{margin-left:auto;text-transform:none;letter-spacing:0}
+.anNone,.anEmpty{padding:6px 12px 10px;color:var(--muted);font-size:12px;line-height:1.6}
+.anEmpty{padding:24px 16px;text-align:center}
+.anIt{display:flex;gap:10px;padding:7px 12px;cursor:pointer;border-left:3px solid transparent;align-items:flex-start}
+.anIt:hover{background:var(--bg2)}
+.anIt.on{background:rgba(41,98,255,.15);border-left-color:var(--accent)}
+.anIt.gone,.anIt.nodraw{opacity:.55}
+.anIt .cf{flex:none;width:34px;height:20px;border-radius:10px;font-size:11px;font-weight:600;display:flex;align-items:center;justify-content:center;background:hsl(calc(var(--v) * 1.2) 55% 32%);color:#fff;margin-top:1px}
+.anIt .tx{display:flex;flex-direction:column;min-width:0;font-size:12px;line-height:1.45}
+.anIt .tx b{font-weight:600}
+.anIt .tx small{color:var(--muted);font-size:11px}
+.anFoot{padding:8px 12px;color:var(--muted);font-size:10.5px;border-top:1px solid var(--border);line-height:1.45}
 #wlfoot{padding:8px 12px;color:var(--muted);font-size:11px;border-top:1px solid var(--border);line-height:1.5}
 .lnk{background:none;border:1px solid var(--border);color:var(--text);border-radius:4px;padding:4px 8px;cursor:pointer;font-size:12px}
 .lnk:hover{background:var(--bg2)}
@@ -144,7 +166,7 @@ select.tb option{background:var(--bg2)}
     <div class="vsep"></div>
     <button class="tb" id="undoBtn" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
     <button class="tb" id="redoBtn" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
-    <input id="cmd" dir="auto" placeholder="Command… e.g. add RSI · ETH 4h · הוסף בולינגר" title="Type a command and press Enter (or press /). Examples: add RSI, remove bollinger, ETH 4h, ema 50, support 58000, clear ai, נקה שרטוטי AI, הסר MACD, ביטקוין יומי" autocomplete="off" spellcheck="false">
+    <input id="cmd" dir="auto" placeholder="Command… e.g. analyze · add RSI · ETH 4h · נתח את הגרף" title="Type a command and press Enter (or press /). Examples: add RSI, remove bollinger, ETH 4h, ema 50, support 58000, analyze, find patterns and resistance, elliott, clear ai, נתח את הגרף, מצא תמיכות והתנגדויות, ספירת אליוט, נקה שרטוטי AI" autocomplete="off" spellcheck="false">
     <div class="sp"></div>
     <button class="tb" id="exportBtn" title="Export all drawings to a JSON file (backup)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v3h16v-3"/></svg><span class="hide-m">Export</span></button>
     <button class="tb" id="importBtn" title="Import drawings from a JSON backup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15V3m0 0L8 7m4-4 4 4"/><path d="M4 17v3h16v-3"/></svg><span class="hide-m">Import</span></button>
@@ -179,10 +201,19 @@ select.tb option{background:var(--bg2)}
 
   <div id="cmdRow"></div>
   <aside id="panel">
-    <h3><span>Watchlist</span><button class="lnk" id="addWl" title="Add the current symbol to the watchlist">+ Add</button></h3>
-    <div class="hd"><span>Symbol</span><span>Last</span><span>Chg%</span><span></span></div>
-    <div id="wl"></div>
-    <div id="wlfoot"></div>
+    <div class="tabs"><button data-tab="wl" class="on">Watchlist</button><button data-tab="an">Analysis <span dir="rtl">· ניתוח</span></button></div>
+    <div id="wlView" class="view">
+      <h3><span>Watchlist</span><button class="lnk" id="addWl" title="Add the current symbol to the watchlist">+ Add</button></h3>
+      <div class="hd"><span>Symbol</span><span>Last</span><span>Chg%</span><span></span></div>
+      <div id="wl"></div>
+      <div id="wlfoot"></div>
+    </div>
+    <div id="anView" class="view" style="display:none">
+      <h3><span>Technical analysis</span><button class="lnk" id="anRun" title="Run support/resistance, trendlines, channels, patterns and an Elliott proposal on the loaded live candles">Analyze</button><button class="lnk" id="anClear" title="Remove analysis drawings" style="margin-left:6px">Clear</button></h3>
+      <div id="anSum"></div>
+      <div id="anList"></div>
+      <div class="anFoot">Automated, rule-based analysis of live Binance candles. Confidence = how well the geometry fits, not a probability of success. Elliott counts are proposals only. Not financial advice.</div>
+    </div>
   </aside>
 </div>
 
@@ -197,6 +228,7 @@ select.tb option{background:var(--bg2)}
   <div class="list" id="indList"></div>
 </div></div>
 <div id="tip"></div>
-<script src="app.js?v=5"></script>
+<script src="analysis.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>
