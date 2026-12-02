@@ -6,220 +6,189 @@
 <link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#131722">
+<script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-:root{--bg:#131722;--panel:#1e222d;--border:#2a2e39;--text:#d1d4dc;--muted:#787b86;--up:#26a69a;--down:#ef5350;--accent:#2962ff;--panelw:340px}
+:root{--bg:#131722;--bg2:#1e222d;--bg3:#2a2e39;--border:#2a2e39;--text:#d1d4dc;--muted:#787b86;--up:#089981;--down:#f23645;--accent:#2962ff}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans Hebrew",Arial,sans-serif}
-a{color:inherit}
-#app{display:grid;grid-template-rows:44px 46px minmax(0,1fr);height:100%;height:100dvh}
-header{display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--border);background:var(--bg)}
-header h1{font-size:15px;margin:0;font-weight:700;letter-spacing:.2px;white-space:nowrap}
-header .sub{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-header .sp{flex:1}
-.btn{font:inherit;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:6px;padding:5px 10px;cursor:pointer;text-decoration:none;white-space:nowrap}
-.btn:hover{background:var(--panel)}
-#ticker{border-bottom:1px solid var(--border);overflow:hidden;min-width:0}
-#ticker .tradingview-widget-container{height:100%}
-#main{display:grid;grid-template-columns:minmax(0,1fr) var(--panelw);min-height:0}
-#main.nopanel{grid-template-columns:minmax(0,1fr) 0}
-#chartCol{min-width:0;min-height:0;position:relative}
-#chartCol .tradingview-widget-container{width:100%;height:100%;display:flex;flex-direction:column}
-#chartCol .tradingview-widget-container__widget{flex:1;min-height:0}
-.tradingview-widget-copyright{font-size:11px;line-height:20px;text-align:left;color:var(--muted);padding:0 8px;background:var(--bg);border-top:1px solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tradingview-widget-copyright a{text-decoration:none;color:#2962ff}
-#panel{border-left:1px solid var(--border);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;background:var(--bg)}
-#main.nopanel #panel{display:none}
-.tabs{display:flex;border-bottom:1px solid var(--border);flex:none}
-.tabs button{flex:1;font:inherit;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;padding:11px 6px;cursor:pointer;font-weight:600}
-.tabs button:hover{color:var(--text)}
-.tabs button.on{color:var(--text);border-bottom-color:var(--accent)}
-.tab{display:none;flex:1;min-height:0;overflow:auto}
-.tab.on{display:flex;flex-direction:column}
-.tab .tradingview-widget-container{flex:1;min-height:0;display:flex;flex-direction:column}
-.tab .tradingview-widget-container__widget{flex:1;min-height:0}
-#wl .row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--border);cursor:pointer}
-#wl .row:hover{background:var(--panel)}
-#wl .row.on{background:#2a2e39}
-#wl .row b{font-weight:600}
-#wl .row small{display:block;color:var(--muted);font-size:11px}
-#wl .p{text-align:right;font-variant-numeric:tabular-nums}
-#wl .c{width:68px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+html,body{margin:0;height:100%;background:#0c0e15;color:var(--text);font:13px -apple-system,BlinkMacSystemFont,"Trebuchet MS","Segoe UI",Roboto,"Noto Sans Hebrew",Arial,sans-serif;overscroll-behavior:none}
+button{font:inherit;color:inherit}
+#app{display:grid;grid-template-columns:48px minmax(0,1fr) 300px;grid-template-rows:46px minmax(0,1fr) 30px;grid-template-areas:"top top top" "tools chart panel" "tools bottom panel";height:100vh;height:100dvh;gap:0 4px;background:#0c0e15}
+#app.nopanel{grid-template-columns:48px minmax(0,1fr) 0}
+#app.nopanel #panel{display:none}
+/* top bar */
+#top{grid-area:top;display:flex;align-items:center;gap:2px;padding:0 6px;background:var(--bg);border-bottom:4px solid #0c0e15;overflow-x:auto;scrollbar-width:none}
+#top::-webkit-scrollbar{display:none}
+.tb{flex:none;height:34px;min-width:34px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 9px;background:none;border:0;border-radius:4px;cursor:pointer;white-space:nowrap;color:var(--text)}
+.tb:hover{background:var(--bg3)}
+.tb.on{color:var(--accent)}
+.tb svg{width:20px;height:20px;flex:none}
+.vsep{width:1px;height:24px;background:var(--border);margin:0 4px;flex:none}
+#symBtn{font-weight:700;font-size:14px;padding:0 12px 0 8px}
+#symBtn svg{width:18px;height:18px}
+.sp{flex:1}
+select.tb{appearance:none;-webkit-appearance:none;padding:0 10px;background:none}
+select.tb option{background:var(--bg2)}
+/* left drawing toolbar */
+#tools{grid-area:tools;background:var(--bg);display:flex;flex-direction:column;align-items:center;padding:4px 0;gap:2px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+#tools::-webkit-scrollbar{display:none}
+.tool{position:relative;width:38px;height:38px;flex:none;display:flex;align-items:center;justify-content:center;background:none;border:0;border-radius:4px;cursor:pointer;color:var(--text)}
+.tool svg{width:24px;height:24px}
+.tool:hover{background:var(--bg3)}
+.tool.on{color:var(--accent);background:rgba(41,98,255,.12)}
+.tsep{width:28px;height:1px;background:var(--border);margin:4px 0;flex:none}
+#tip{position:fixed;z-index:100;background:#e0e3eb;color:#131722;font-size:12px;padding:5px 9px;border-radius:4px;pointer-events:none;display:none;white-space:nowrap;box-shadow:0 2px 6px rgba(0,0,0,.4)}
+/* chart */
+#chartArea{grid-area:chart;display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--bg)}
+#mainWrap{position:relative;flex:1;min-height:0;overflow:hidden}
+#mainChart{position:absolute;inset:0}
+#overlay{position:absolute;left:0;top:0;pointer-events:none;z-index:3}
+.subpane{position:relative;height:130px;flex:none;border-top:1px solid var(--border);display:none}
+.subpane.on{display:block}
+.subpane>.c{position:absolute;inset:0}
+.legend{position:absolute;left:8px;top:6px;z-index:4;pointer-events:none;font-size:13px;line-height:20px;max-width:calc(100% - 90px)}
+.legend .r{display:flex;flex-wrap:wrap;align-items:center;gap:0 6px}
+.legend .t{font-weight:600}
+.legend .l{color:var(--muted)}
+.legend .x{pointer-events:auto;cursor:pointer;background:none;border:0;color:var(--muted);padding:0 4px;border-radius:3px;line-height:16px}
+.legend .x:hover{background:var(--bg3);color:var(--text)}
 .up{color:var(--up)}.down{color:var(--down)}
-.hd{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;padding:7px 12px;color:var(--muted);font-size:11px;border-bottom:1px solid var(--border);text-transform:uppercase;letter-spacing:.4px}
-.hd span:nth-child(3){width:68px;text-align:right}
-.chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px}
-.chips button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:4px 10px;cursor:pointer}
-.chips button:hover{border-color:var(--accent)}
-.note{color:var(--muted);font-size:11px;padding:4px 12px 12px;line-height:1.5}
-#wlstat{padding:6px 12px;color:var(--muted);font-size:11px}
+#selbar{position:absolute;z-index:6;top:8px;left:50%;transform:translateX(-50%);display:none;align-items:center;gap:2px;background:var(--bg2);border:1px solid var(--border);border-radius:6px;padding:3px;box-shadow:0 4px 14px rgba(0,0,0,.45);flex-wrap:wrap;max-width:calc(100% - 16px)}
+#selbar.on{display:flex}
+#selbar .sw{width:20px;height:20px;border-radius:4px;border:2px solid transparent;cursor:pointer;padding:0}
+#selbar .sw.on{border-color:#fff}
+#selbar .w{height:26px;min-width:30px;border:0;border-radius:4px;background:none;cursor:pointer;color:var(--text);display:flex;align-items:center;justify-content:center;padding:0 6px}
+#selbar .w:hover,#selbar .w.on{background:var(--bg3)}
+#selbar input[type=color]{width:26px;height:24px;border:0;padding:0;background:none;cursor:pointer}
+#hint{position:absolute;z-index:5;bottom:10px;left:50%;transform:translateX(-50%);background:rgba(30,34,45,.92);border:1px solid var(--border);padding:5px 10px;border-radius:4px;color:var(--text);font-size:12px;display:none;pointer-events:none;white-space:nowrap}
+#err{position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:rgba(19,23,34,.94);text-align:center;padding:20px}
+#err b{color:var(--down);font-size:16px}
+#loading{position:absolute;inset:0;z-index:7;display:none;align-items:center;justify-content:center;color:var(--muted);pointer-events:none}
+/* bottom bar */
+#bottom{grid-area:bottom;display:flex;align-items:center;gap:2px;padding:0 6px;background:var(--bg);border-top:1px solid var(--border);overflow-x:auto;scrollbar-width:none;font-size:12px}
+#bottom::-webkit-scrollbar{display:none}
+#bottom .tb{height:24px;padding:0 7px;font-size:12px}
+#clock{color:var(--muted);white-space:nowrap;display:flex;align-items:center;gap:6px}
+#dot{width:7px;height:7px;border-radius:50%;background:var(--muted);display:inline-block}
+#dot.live{background:var(--up)}#dot.err{background:var(--down)}
+/* right panel */
+#panel{grid-area:panel;background:var(--bg);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+#panel h3{margin:0;font-size:14px;padding:12px 12px 8px;display:flex;align-items:center}
+#panel h3 span{flex:1}
+.hd,.row{display:grid;grid-template-columns:minmax(0,1fr) auto 62px 18px;gap:8px;align-items:center;padding:0 10px 0 12px}
+.hd{color:var(--muted);font-size:11px;height:26px;border-bottom:1px solid var(--border)}
+.hd span:nth-child(2),.hd span:nth-child(3){text-align:right}
+#wl{overflow:auto;flex:1;min-height:0}
+.row{height:38px;cursor:pointer;border-bottom:1px solid rgba(42,46,57,.5)}
+.row:hover{background:var(--bg2)}
+.row.on{background:rgba(41,98,255,.15)}
+.row b{font-weight:600}
+.row .p,.row .c{text-align:right;font-variant-numeric:tabular-nums}
+.row .rm{visibility:hidden;background:none;border:0;color:var(--muted);cursor:pointer;padding:0}
+.row:hover .rm{visibility:visible}
+#wlfoot{padding:8px 12px;color:var(--muted);font-size:11px;border-top:1px solid var(--border);line-height:1.5}
+.lnk{background:none;border:1px solid var(--border);color:var(--text);border-radius:4px;padding:4px 8px;cursor:pointer;font-size:12px}
+.lnk:hover{background:var(--bg2)}
+/* dialogs */
+.modal{position:fixed;inset:0;z-index:50;background:rgba(0,0,0,.55);display:none;align-items:flex-start;justify-content:center;padding:8vh 12px 12px}
+.modal.on{display:flex}
+.dlg{background:var(--bg2);border:1px solid var(--border);border-radius:8px;width:560px;max-width:100%;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+.dlg header{display:flex;align-items:center;padding:14px 16px;font-size:16px;font-weight:600;border-bottom:1px solid var(--border)}
+.dlg header span{flex:1}
+.dlg header button{background:none;border:0;color:var(--muted);font-size:20px;cursor:pointer}
+.dlg input.q{margin:12px 16px;padding:9px 12px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font:inherit;font-size:14px;outline:none;text-transform:uppercase}
+.dlg input.q:focus{border-color:var(--accent)}
+.dlg .list{overflow:auto;flex:1;min-height:0;padding-bottom:8px}
+.it{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 16px;cursor:pointer}
+.it:hover,.it.hl{background:var(--bg3)}
+.it small{color:var(--muted);display:block;font-size:11px}
+.it .ck{color:var(--accent);font-weight:700}
+.sr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:8px 16px;cursor:pointer}
+.sr:hover,.sr.hl{background:var(--bg3)}
+.sr small{color:var(--muted);font-size:11px;margin-left:6px}
+.sr .p{font-variant-numeric:tabular-nums;text-align:right}
+.sr .c{width:64px;text-align:right;font-variant-numeric:tabular-nums}
+.sec{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:10px 16px 4px}
 @media (max-width:860px){
   html,body{height:auto}
-  #app{display:block;height:auto}
-  header{height:44px;position:sticky;top:0;z-index:10}
-  header .sub,#panelBtn{display:none}
-  #ticker{height:78px}
-  #main,#main.nopanel{display:block}
-  #chartCol{height:78vh;height:78dvh;min-height:420px}
-  #panel,#main.nopanel #panel{display:flex;height:560px;border-left:0;border-top:1px solid var(--border)}
+  #app,#app.nopanel{grid-template-columns:40px minmax(0,1fr);grid-template-rows:44px 72vh 30px auto;grid-template-rows:44px 72dvh 30px auto;grid-template-areas:"top top" "tools chart" "tools bottom" "panel panel";height:auto;gap:0}
+  #app.nopanel #panel{display:flex}
+  #panel{height:460px;border-top:4px solid #0c0e15}
+  #panelBtn{display:none}
+  .tool{width:36px;height:36px}.tool svg{width:22px;height:22px}
+  .subpane{height:96px}
+  .hide-m{display:none}
+  #selbar{top:auto;bottom:8px}
+  .legend{font-size:11px;line-height:16px;max-width:calc(100% - 8px)}
+  #symBtn{font-size:13px;padding:0 8px 0 4px}
 }
 </style>
 </head>
 <body>
 <div id="app">
-  <header>
-    <h1>Trading View Clone</h1>
-    <span class="sub">Live charts · charting widgets by TradingView</span>
-    <span class="sp"></span>
-    <a class="btn" href="classic.html" title="Previous lightweight-charts version (Binance data)">Classic</a>
-    <button class="btn" id="panelBtn" title="Show/hide the side panel">Panel</button>
-  </header>
-  <div id="ticker"></div>
-  <div id="main">
-    <div id="chartCol"></div>
-    <aside id="panel">
-      <div class="tabs">
-        <button data-tab="wl" class="on">Watchlist</button>
-        <button data-tab="mk">Markets</button>
-        <button data-tab="info">Details</button>
-      </div>
-      <section class="tab on" id="tab-wl">
-        <div class="hd"><span>Symbol</span><span>Last</span><span>24h</span></div>
-        <div id="wl"></div>
-        <div id="wlstat"></div>
-        <div class="chips" id="chips"></div>
-        <div class="note">Click a symbol to load it on the chart. Use the search box inside the chart (top-left) to open any stock, index, forex or crypto symbol.</div>
-      </section>
-      <section class="tab" id="tab-mk"></section>
-      <section class="tab" id="tab-info"></section>
-    </aside>
+  <div id="top">
+    <button class="tb" id="symBtn" title="Symbol search (or just start typing)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg><span id="symTxt">BTCUSDT</span></button>
+    <div class="vsep"></div>
+    <span id="tfs" style="display:flex"></span>
+    <div class="vsep"></div>
+    <select class="tb" id="ctype" title="Chart type">
+      <option value="candles">Candles</option><option value="hollow">Hollow candles</option><option value="bars">Bars</option><option value="ha">Heikin Ashi</option><option value="line">Line</option><option value="area">Area</option>
+    </select>
+    <div class="vsep"></div>
+    <button class="tb" id="indBtn" title="Indicators"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 17c3-1 4-9 7-9s3 6 6 6 3-7 5-9"/><path d="M3 21h18"/></svg>Indicators</button>
+    <div class="vsep"></div>
+    <button class="tb" id="undoBtn" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+    <button class="tb" id="redoBtn" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+    <div class="sp"></div>
+    <button class="tb" id="exportBtn" title="Export all drawings to a JSON file (backup)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v3h16v-3"/></svg><span class="hide-m">Export</span></button>
+    <button class="tb" id="importBtn" title="Import drawings from a JSON backup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15V3m0 0L8 7m4-4 4 4"/><path d="M4 17v3h16v-3"/></svg><span class="hide-m">Import</span></button>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
+    <button class="tb" id="shotBtn" title="Save chart image (PNG)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+    <div class="vsep"></div>
+    <a class="tb" id="widgetLink" href="widget.html" title="Open the official TradingView widget view (stocks, forex, indices)" style="text-decoration:none">TradingView widget</a>
+    <button class="tb" id="panelBtn" title="Show/hide watchlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
   </div>
+
+  <div id="tools"></div>
+
+  <div id="chartArea">
+    <div id="mainWrap">
+      <div id="mainChart"></div>
+      <canvas id="overlay"></canvas>
+      <div class="legend" id="legend"></div>
+      <div id="selbar"></div>
+      <div id="hint"></div>
+      <div id="loading">Loading…</div>
+      <div id="err"><b id="errTitle">Could not load live market data</b><div id="errMsg" style="color:var(--muted)"></div><div style="display:flex;gap:8px"><button class="lnk" id="retry">Retry</button><a class="lnk" id="errWidget" href="widget.html" style="text-decoration:none">Open in TradingView widget</a></div></div>
+    </div>
+    <div class="subpane" id="rsiPane"><div class="c" id="rsiChart"></div><div class="legend" id="rsiLegend"></div></div>
+    <div class="subpane" id="macdPane"><div class="c" id="macdChart"></div><div class="legend" id="macdLegend"></div></div>
+  </div>
+
+  <div id="bottom">
+    <span id="ranges" style="display:flex"></span>
+    <div class="sp"></div>
+    <span id="clock"><span id="dot"></span><span id="stxt">connecting…</span> · <span id="time"></span></span>
+  </div>
+
+  <aside id="panel">
+    <h3><span>Watchlist</span><button class="lnk" id="addWl" title="Add the current symbol to the watchlist">+ Add</button></h3>
+    <div class="hd"><span>Symbol</span><span>Last</span><span>Chg%</span><span></span></div>
+    <div id="wl"></div>
+    <div id="wlfoot"></div>
+  </aside>
 </div>
 
-<script>
-(() => {
-'use strict';
-const $ = id => document.getElementById(id);
-const CDN = 'https://s3.tradingview.com/external-embedding/';
-const DEFAULT = 'BINANCE:BTCUSDT';
-const CRYPTO = ['BTC','ETH','SOL','BNB','XRP','DOGE','ADA','AVAX','LINK','TON','DOT','LTC'];
-const CHIPS = [['AAPL','NASDAQ:AAPL'],['TSLA','NASDAQ:TSLA'],['NVDA','NASDAQ:NVDA'],['S&P 500','SP:SPX'],['Nasdaq 100','NASDAQ:NDX'],['EUR/USD','FX:EURUSD'],['Gold','TVC:GOLD'],['Oil','TVC:USOIL'],['ILS/USD','FX_IDC:USDILS']];
-const state = { symbol: (new URLSearchParams(location.search).get('symbol') || localStorage.getItem('tvc_symbol') || DEFAULT).toUpperCase() };
-if (!/^[A-Z0-9_]+:[A-Z0-9._!\-]+$/.test(state.symbol)) state.symbol = DEFAULT;
-
-function embed(container, file, config, copyright) {
-  container.innerHTML = '';
-  const wrap = document.createElement('div');
-  wrap.className = 'tradingview-widget-container';
-  const w = document.createElement('div');
-  w.className = 'tradingview-widget-container__widget';
-  wrap.appendChild(w);
-  if (copyright) { const c = document.createElement('div'); c.className = 'tradingview-widget-copyright'; c.innerHTML = copyright; wrap.appendChild(c); }
-  const s = document.createElement('script');
-  s.type = 'text/javascript'; s.async = true; s.src = CDN + file;
-  s.text = JSON.stringify(config);
-  wrap.appendChild(s);
-  container.appendChild(wrap);
-}
-const cr = (href, label) => `<a href="${href}" rel="noopener nofollow" target="_blank"><span>${label}</span></a><span> by TradingView</span>`;
-
-// ---------- main chart (TradingView Advanced Real-Time Chart widget) ----------
-function loadChart() {
-  const [ex, sym] = state.symbol.split(':');
-  embed($('chartCol'), 'embed-widget-advanced-chart.js', {
-    autosize: true,
-    symbol: state.symbol,
-    interval: '60',
-    timezone: 'Asia/Jerusalem',
-    theme: 'dark',
-    style: '1',
-    locale: 'en',
-    backgroundColor: '#131722',
-    gridColor: 'rgba(42, 46, 57, 0.6)',
-    allow_symbol_change: true,
-    hide_side_toolbar: false,
-    hide_top_toolbar: false,
-    hide_legend: false,
-    withdateranges: true,
-    details: true,
-    hotlist: true,
-    calendar: true,
-    save_image: true,
-    enable_publishing: false,
-    support_host: 'https://www.tradingview.com'
-  }, cr(`https://www.tradingview.com/symbols/${encodeURIComponent(sym)}/?exchange=${encodeURIComponent(ex)}`, `${sym} chart`));
-  document.title = sym + ' · Trading View Clone';
-  localStorage.setItem('tvc_symbol', state.symbol);
-  markActive();
-}
-function setSymbol(s) { if (s === state.symbol) return; state.symbol = s; loadChart(); loadInfo(); }
-
-// ---------- ticker tape ----------
-embed($('ticker'), 'embed-widget-ticker-tape.js', {
-  symbols: [
-    {proName:'BINANCE:BTCUSDT',title:'Bitcoin'},{proName:'BINANCE:ETHUSDT',title:'Ethereum'},{proName:'BINANCE:SOLUSDT',title:'Solana'},
-    {proName:'FOREXCOM:SPXUSD',title:'S&P 500'},{proName:'FOREXCOM:NSXUSD',title:'Nasdaq 100'},{proName:'FX_IDC:EURUSD',title:'EUR/USD'},
-    {proName:'FX_IDC:USDILS',title:'USD/ILS'},{proName:'OANDA:XAUUSD',title:'Gold'},{proName:'TVC:USOIL',title:'Oil'}
-  ],
-  showSymbolLogo: true, colorTheme: 'dark', isTransparent: true, displayMode: 'adaptive', locale: 'en'
-});
-
-// ---------- side panel ----------
-function loadMarkets() {
-  embed($('tab-mk'), 'embed-widget-market-quotes.js', {
-    width: '100%', height: '100%', symbolsGroups: [
-      {name:'Crypto',originalName:'Crypto',symbols:[{name:'BINANCE:BTCUSDT',displayName:'Bitcoin'},{name:'BINANCE:ETHUSDT',displayName:'Ethereum'},{name:'BINANCE:SOLUSDT',displayName:'Solana'},{name:'BINANCE:XRPUSDT',displayName:'XRP'}]},
-      {name:'Indices',originalName:'Indices',symbols:[{name:'FOREXCOM:SPXUSD',displayName:'S&P 500'},{name:'FOREXCOM:NSXUSD',displayName:'US 100'},{name:'FOREXCOM:DJI',displayName:'Dow 30'},{name:'INDEX:DEU40',displayName:'DAX'},{name:'TASE:TA35',displayName:'TA-35'}]},
-      {name:'Stocks',originalName:'Stocks',symbols:[{name:'NASDAQ:AAPL'},{name:'NASDAQ:MSFT'},{name:'NASDAQ:NVDA'},{name:'NASDAQ:TSLA'},{name:'NASDAQ:AMZN'},{name:'NASDAQ:GOOGL'}]},
-      {name:'Forex & Commodities',originalName:'Forex',symbols:[{name:'FX:EURUSD'},{name:'FX:GBPUSD'},{name:'FX_IDC:USDILS',displayName:'USD/ILS'},{name:'OANDA:XAUUSD',displayName:'Gold'},{name:'TVC:USOIL',displayName:'Crude Oil'}]}
-    ], showSymbolLogo: true, colorTheme: 'dark', isTransparent: true, locale: 'en', backgroundColor: '#131722'
-  }, cr('https://www.tradingview.com/markets/', 'Markets'));
-}
-function loadInfo() {
-  embed($('tab-info'), 'embed-widget-symbol-info.js', {
-    symbol: state.symbol, width: '100%', locale: 'en', colorTheme: 'dark', isTransparent: true
-  }, cr('https://www.tradingview.com/', 'Symbol info'));
-}
-document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
-  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
-  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
-  if (b.dataset.tab === 'mk' && !$('tab-mk').firstChild) loadMarkets();
-  if (b.dataset.tab === 'info' && !$('tab-info').firstChild) loadInfo();
-});
-$('panelBtn').onclick = () => $('main').classList.toggle('nopanel');
-
-// ---------- custom watchlist: real Binance prices, click to switch chart ----------
-const REST = ['https://api.binance.com', 'https://data-api.binance.vision'];
-const pair = c => c + 'USDT';
-$('wl').innerHTML = CRYPTO.map(c => `<div class="row" data-s="BINANCE:${pair(c)}"><div><b>${c}</b><small>${pair(c)} · Binance</small></div><div class="p" id="p-${c}">—</div><div class="c" id="c-${c}"></div></div>`).join('');
-$('wl').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) setSymbol(r.dataset.s); });
-$('chips').innerHTML = CHIPS.map(([l, s]) => `<button data-s="${s}">${l}</button>`).join('');
-$('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setSymbol(b.dataset.s); });
-function markActive() { document.querySelectorAll('#wl .row').forEach(r => r.classList.toggle('on', r.dataset.s === state.symbol)); }
-const fp = v => { v = +v; const d = v >= 1000 ? 2 : v >= 1 ? 3 : 5; return v.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}); };
-async function refreshWL() {
-  const q = encodeURIComponent(JSON.stringify(CRYPTO.map(pair)));
-  for (const h of REST) {
-    try {
-      const r = await fetch(`${h}/api/v3/ticker/24hr?symbols=${q}`);
-      if (!r.ok) continue;
-      const data = await r.json();
-      data.forEach(t => {
-        const c = t.symbol.replace('USDT', ''); const ch = +t.priceChangePercent;
-        const p = $('p-' + c), cc = $('c-' + c); if (!p) return;
-        p.textContent = fp(t.lastPrice); cc.textContent = (ch >= 0 ? '+' : '') + ch.toFixed(2) + '%'; cc.className = 'c ' + (ch >= 0 ? 'up' : 'down');
-      });
-      $('wlstat').textContent = 'Prices: Binance public API · updated ' + new Date().toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem'}) + ' (Israel)';
-      return;
-    } catch (e) { /* try next host */ }
-  }
-  $('wlstat').textContent = 'Watchlist prices unavailable (Binance API not reachable from this network).';
-}
-refreshWL(); setInterval(refreshWL, 5000);
-
-// ---------- start ----------
-loadChart();
-if (matchMedia('(max-width: 860px)').matches) $('main').classList.remove('nopanel');
-})();
-</script>
+<div class="modal" id="symModal"><div class="dlg">
+  <header><span>Symbol Search</span><button data-close>×</button></header>
+  <input class="q" id="symQ" placeholder="Search, e.g. BTC, ETHUSDT, SOL" autocomplete="off" spellcheck="false">
+  <div class="list" id="symList"></div>
+</div></div>
+<div class="modal" id="indModal"><div class="dlg">
+  <header><span>Indicators</span><button data-close>×</button></header>
+  <input class="q" id="indQ" placeholder="Search" autocomplete="off" spellcheck="false" style="text-transform:none">
+  <div class="list" id="indList"></div>
+</div></div>
+<div id="tip"></div>
+<script src="app.js"></script>
 </body>
 </html>

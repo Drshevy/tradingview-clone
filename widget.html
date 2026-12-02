@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trading View Clone · TradingView widget</title>
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#131722">
+<style>
+:root{--bg:#131722;--panel:#1e222d;--border:#2a2e39;--text:#d1d4dc;--muted:#787b86;--up:#26a69a;--down:#ef5350;--accent:#2962ff;--panelw:340px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans Hebrew",Arial,sans-serif}
+a{color:inherit}
+#app{display:grid;grid-template-rows:44px 46px minmax(0,1fr);height:100%;height:100dvh}
+header{display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--border);background:var(--bg)}
+header h1{font-size:15px;margin:0;font-weight:700;letter-spacing:.2px;white-space:nowrap}
+header .sub{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .sp{flex:1}
+.btn{font:inherit;color:var(--text);background:transparent;border:1px solid var(--border);border-radius:6px;padding:5px 10px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{background:var(--panel)}
+#ticker{border-bottom:1px solid var(--border);overflow:hidden;min-width:0}
+#ticker .tradingview-widget-container{height:100%}
+#main{display:grid;grid-template-columns:minmax(0,1fr) var(--panelw);min-height:0}
+#main.nopanel{grid-template-columns:minmax(0,1fr) 0}
+#chartCol{min-width:0;min-height:0;position:relative}
+#chartCol .tradingview-widget-container{width:100%;height:100%;display:flex;flex-direction:column}
+#chartCol .tradingview-widget-container__widget{flex:1;min-height:0}
+.tradingview-widget-copyright{font-size:11px;line-height:20px;text-align:left;color:var(--muted);padding:0 8px;background:var(--bg);border-top:1px solid var(--border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tradingview-widget-copyright a{text-decoration:none;color:#2962ff}
+#panel{border-left:1px solid var(--border);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden;background:var(--bg)}
+#main.nopanel #panel{display:none}
+.tabs{display:flex;border-bottom:1px solid var(--border);flex:none}
+.tabs button{flex:1;font:inherit;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;padding:11px 6px;cursor:pointer;font-weight:600}
+.tabs button:hover{color:var(--text)}
+.tabs button.on{color:var(--text);border-bottom-color:var(--accent)}
+.tab{display:none;flex:1;min-height:0;overflow:auto}
+.tab.on{display:flex;flex-direction:column}
+.tab .tradingview-widget-container{flex:1;min-height:0;display:flex;flex-direction:column}
+.tab .tradingview-widget-container__widget{flex:1;min-height:0}
+#wl .row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--border);cursor:pointer}
+#wl .row:hover{background:var(--panel)}
+#wl .row.on{background:#2a2e39}
+#wl .row b{font-weight:600}
+#wl .row small{display:block;color:var(--muted);font-size:11px}
+#wl .p{text-align:right;font-variant-numeric:tabular-nums}
+#wl .c{width:68px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.up{color:var(--up)}.down{color:var(--down)}
+.hd{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;padding:7px 12px;color:var(--muted);font-size:11px;border-bottom:1px solid var(--border);text-transform:uppercase;letter-spacing:.4px}
+.hd span:nth-child(3){width:68px;text-align:right}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:10px 12px}
+.chips button{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:4px 10px;cursor:pointer}
+.chips button:hover{border-color:var(--accent)}
+.note{color:var(--muted);font-size:11px;padding:4px 12px 12px;line-height:1.5}
+#wlstat{padding:6px 12px;color:var(--muted);font-size:11px}
+@media (max-width:860px){
+  html,body{height:auto}
+  #app{display:block;height:auto}
+  header{height:44px;position:sticky;top:0;z-index:10}
+  header .sub,#panelBtn{display:none}
+  #ticker{height:78px}
+  #main,#main.nopanel{display:block}
+  #chartCol{height:78vh;height:78dvh;min-height:420px}
+  #panel,#main.nopanel #panel{display:flex;height:560px;border-left:0;border-top:1px solid var(--border)}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Trading View Clone</h1>
+    <span class="sub">Live charts · charting widgets by TradingView</span>
+    <span class="sp"></span>
+    <a class="btn" href="index.html" title="Back to the main chart with saved drawings">Main chart</a>
+    <a class="btn" href="classic.html" title="Previous lightweight-charts version (Binance data)">Classic</a>
+    <button class="btn" id="panelBtn" title="Show/hide the side panel">Panel</button>
+  </header>
+  <div id="ticker"></div>
+  <div id="main">
+    <div id="chartCol"></div>
+    <aside id="panel">
+      <div class="tabs">
+        <button data-tab="wl" class="on">Watchlist</button>
+        <button data-tab="mk">Markets</button>
+        <button data-tab="info">Details</button>
+      </div>
+      <section class="tab on" id="tab-wl">
+        <div class="hd"><span>Symbol</span><span>Last</span><span>24h</span></div>
+        <div id="wl"></div>
+        <div id="wlstat"></div>
+        <div class="chips" id="chips"></div>
+        <div class="note">Click a symbol to load it on the chart. Use the search box inside the chart (top-left) to open any stock, index, forex or crypto symbol.</div>
+      </section>
+      <section class="tab" id="tab-mk"></section>
+      <section class="tab" id="tab-info"></section>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const CDN = 'https://s3.tradingview.com/external-embedding/';
+const DEFAULT = 'BINANCE:BTCUSDT';
+const CRYPTO = ['BTC','ETH','SOL','BNB','XRP','DOGE','ADA','AVAX','LINK','TON','DOT','LTC'];
+const CHIPS = [['AAPL','NASDAQ:AAPL'],['TSLA','NASDAQ:TSLA'],['NVDA','NASDAQ:NVDA'],['S&P 500','SP:SPX'],['Nasdaq 100','NASDAQ:NDX'],['EUR/USD','FX:EURUSD'],['Gold','TVC:GOLD'],['Oil','TVC:USOIL'],['ILS/USD','FX_IDC:USDILS']];
+const state = { symbol: (new URLSearchParams(location.search).get('symbol') || localStorage.getItem('tvc_symbol') || DEFAULT).toUpperCase() };
+if (!/^([A-Z0-9_]+:)?[A-Z0-9._!\-]+$/.test(state.symbol)) state.symbol = DEFAULT;
+
+function embed(container, file, config, copyright) {
+  container.innerHTML = '';
+  const wrap = document.createElement('div');
+  wrap.className = 'tradingview-widget-container';
+  const w = document.createElement('div');
+  w.className = 'tradingview-widget-container__widget';
+  wrap.appendChild(w);
+  if (copyright) { const c = document.createElement('div'); c.className = 'tradingview-widget-copyright'; c.innerHTML = copyright; wrap.appendChild(c); }
+  const s = document.createElement('script');
+  s.type = 'text/javascript'; s.async = true; s.src = CDN + file;
+  s.text = JSON.stringify(config);
+  wrap.appendChild(s);
+  container.appendChild(wrap);
+}
+const cr = (href, label) => `<a href="${href}" rel="noopener nofollow" target="_blank"><span>${label}</span></a><span> by TradingView</span>`;
+
+// ---------- main chart (TradingView Advanced Real-Time Chart widget) ----------
+function loadChart() {
+  const [ex, sym] = state.symbol.includes(':') ? state.symbol.split(':') : ['', state.symbol];
+  embed($('chartCol'), 'embed-widget-advanced-chart.js', {
+    autosize: true,
+    symbol: state.symbol,
+    interval: '60',
+    timezone: 'Asia/Jerusalem',
+    theme: 'dark',
+    style: '1',
+    locale: 'en',
+    backgroundColor: '#131722',
+    gridColor: 'rgba(42, 46, 57, 0.6)',
+    allow_symbol_change: true,
+    hide_side_toolbar: false,
+    hide_top_toolbar: false,
+    hide_legend: false,
+    withdateranges: true,
+    details: true,
+    hotlist: true,
+    calendar: true,
+    save_image: true,
+    enable_publishing: false,
+    support_host: 'https://www.tradingview.com'
+  }, cr(`https://www.tradingview.com/symbols/${encodeURIComponent(sym)}/?exchange=${encodeURIComponent(ex)}`, `${sym} chart`));
+  document.title = sym + ' · Trading View Clone';
+  localStorage.setItem('tvc_symbol', state.symbol);
+  markActive();
+}
+function setSymbol(s) { if (s === state.symbol) return; state.symbol = s; loadChart(); loadInfo(); }
+
+// ---------- ticker tape ----------
+embed($('ticker'), 'embed-widget-ticker-tape.js', {
+  symbols: [
+    {proName:'BINANCE:BTCUSDT',title:'Bitcoin'},{proName:'BINANCE:ETHUSDT',title:'Ethereum'},{proName:'BINANCE:SOLUSDT',title:'Solana'},
+    {proName:'FOREXCOM:SPXUSD',title:'S&P 500'},{proName:'FOREXCOM:NSXUSD',title:'Nasdaq 100'},{proName:'FX_IDC:EURUSD',title:'EUR/USD'},
+    {proName:'FX_IDC:USDILS',title:'USD/ILS'},{proName:'OANDA:XAUUSD',title:'Gold'},{proName:'TVC:USOIL',title:'Oil'}
+  ],
+  showSymbolLogo: true, colorTheme: 'dark', isTransparent: true, displayMode: 'adaptive', locale: 'en'
+});
+
+// ---------- side panel ----------
+function loadMarkets() {
+  embed($('tab-mk'), 'embed-widget-market-quotes.js', {
+    width: '100%', height: '100%', symbolsGroups: [
+      {name:'Crypto',originalName:'Crypto',symbols:[{name:'BINANCE:BTCUSDT',displayName:'Bitcoin'},{name:'BINANCE:ETHUSDT',displayName:'Ethereum'},{name:'BINANCE:SOLUSDT',displayName:'Solana'},{name:'BINANCE:XRPUSDT',displayName:'XRP'}]},
+      {name:'Indices',originalName:'Indices',symbols:[{name:'FOREXCOM:SPXUSD',displayName:'S&P 500'},{name:'FOREXCOM:NSXUSD',displayName:'US 100'},{name:'FOREXCOM:DJI',displayName:'Dow 30'},{name:'INDEX:DEU40',displayName:'DAX'},{name:'TASE:TA35',displayName:'TA-35'}]},
+      {name:'Stocks',originalName:'Stocks',symbols:[{name:'NASDAQ:AAPL'},{name:'NASDAQ:MSFT'},{name:'NASDAQ:NVDA'},{name:'NASDAQ:TSLA'},{name:'NASDAQ:AMZN'},{name:'NASDAQ:GOOGL'}]},
+      {name:'Forex & Commodities',originalName:'Forex',symbols:[{name:'FX:EURUSD'},{name:'FX:GBPUSD'},{name:'FX_IDC:USDILS',displayName:'USD/ILS'},{name:'OANDA:XAUUSD',displayName:'Gold'},{name:'TVC:USOIL',displayName:'Crude Oil'}]}
+    ], showSymbolLogo: true, colorTheme: 'dark', isTransparent: true, locale: 'en', backgroundColor: '#131722'
+  }, cr('https://www.tradingview.com/markets/', 'Markets'));
+}
+function loadInfo() {
+  embed($('tab-info'), 'embed-widget-symbol-info.js', {
+    symbol: state.symbol, width: '100%', locale: 'en', colorTheme: 'dark', isTransparent: true
+  }, cr('https://www.tradingview.com/', 'Symbol info'));
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
+  if (b.dataset.tab === 'mk' && !$('tab-mk').firstChild) loadMarkets();
+  if (b.dataset.tab === 'info' && !$('tab-info').firstChild) loadInfo();
+});
+$('panelBtn').onclick = () => $('main').classList.toggle('nopanel');
+
+// ---------- custom watchlist: real Binance prices, click to switch chart ----------
+const REST = ['https://api.binance.com', 'https://data-api.binance.vision'];
+const pair = c => c + 'USDT';
+$('wl').innerHTML = CRYPTO.map(c => `<div class="row" data-s="BINANCE:${pair(c)}"><div><b>${c}</b><small>${pair(c)} · Binance</small></div><div class="p" id="p-${c}">—</div><div class="c" id="c-${c}"></div></div>`).join('');
+$('wl').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) setSymbol(r.dataset.s); });
+$('chips').innerHTML = CHIPS.map(([l, s]) => `<button data-s="${s}">${l}</button>`).join('');
+$('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setSymbol(b.dataset.s); });
+function markActive() { document.querySelectorAll('#wl .row').forEach(r => r.classList.toggle('on', r.dataset.s === state.symbol)); }
+const fp = v => { v = +v; const d = v >= 1000 ? 2 : v >= 1 ? 3 : 5; return v.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}); };
+async function refreshWL() {
+  const q = encodeURIComponent(JSON.stringify(CRYPTO.map(pair)));
+  for (const h of REST) {
+    try {
+      const r = await fetch(`${h}/api/v3/ticker/24hr?symbols=${q}`);
+      if (!r.ok) continue;
+      const data = await r.json();
+      data.forEach(t => {
+        const c = t.symbol.replace('USDT', ''); const ch = +t.priceChangePercent;
+        const p = $('p-' + c), cc = $('c-' + c); if (!p) return;
+        p.textContent = fp(t.lastPrice); cc.textContent = (ch >= 0 ? '+' : '') + ch.toFixed(2) + '%'; cc.className = 'c ' + (ch >= 0 ? 'up' : 'down');
+      });
+      $('wlstat').textContent = 'Prices: Binance public API · updated ' + new Date().toLocaleTimeString('en-GB', {timeZone: 'Asia/Jerusalem'}) + ' (Israel)';
+      return;
+    } catch (e) { /* try next host */ }
+  }
+  $('wlstat').textContent = 'Watchlist prices unavailable (Binance API not reachable from this network).';
+}
+refreshWL(); setInterval(refreshWL, 5000);
+
+// ---------- start ----------
+loadChart();
+if (matchMedia('(max-width: 860px)').matches) $('main').classList.remove('nopanel');
+})();
+</script>
+</body>
+</html>
