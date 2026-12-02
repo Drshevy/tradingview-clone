@@ -1069,6 +1069,9 @@ cmd.addEventListener('keydown', async e => {
   if (e.key !== 'Enter' || e.isComposing) return;
   const text = cmd.value.trim(); if (!text) return;
   cmd.value = ''; cmd.classList.remove('bad');
+  // "? question" or "grok …" goes to the Grok voice session (needs the xAI key from Settings)
+  const ask = text.match(/^(?:\?|grok\b[:,]?|גרוק\b[:,]?)\s*(.+)$/i);
+  if (ask) { if (!window.TVVoice || !TVVoice.hasKey()) { flash('Add your xAI key in Settings (gear) to ask Grok'); cmd.value = text; return; } TVVoice.ask(ask[1]).catch(err => flash('Grok: ' + err.message)); return; }
   // commands run one after another, the box stays usable meanwhile
   cmdChain = cmdChain.then(() => runCommand(text)).then(r => {
     flash(r.message || (r.ok ? 'Done' : 'Could not run command'));
@@ -1078,7 +1081,7 @@ cmd.addEventListener('keydown', async e => {
 let cmdChain = Promise.resolve();
 // on phones the command box gets its own full-width row under the chart
 const mq = matchMedia('(max-width: 860px)'), cmdHome = cmd.parentNode, cmdNext = cmd.nextSibling;
-function placeCmd() { if (mq.matches) $('cmdRow').appendChild(cmd); else cmdHome.insertBefore(cmd, cmdNext); }
+function placeCmd() { if (mq.matches) $('cmdRow').insertBefore(cmd, $('cmdRow').firstChild); else cmdHome.insertBefore(cmd, cmdNext); }
 placeCmd(); mq.addEventListener('change', placeCmd);
 cmd.addEventListener('input', () => cmd.classList.remove('bad'));
 document.addEventListener('keydown', e => { if (e.key === '/' && !e.target.matches('input,textarea,select')) { e.preventDefault(); e.stopImmediatePropagation(); cmd.focus(); } }, true);

@@ -44,3 +44,10 @@ Each call returns JSON (`result`, `summary.en`, `summary.he`, `drawn`, `asOf`) a
 Command box phrases: `analyze`, `נתח את הגרף`, `find patterns and resistance`, `מצא תמיכות והתנגדויות`, `elliott`, `ספירת אליוט`, `trendlines`, `channels`, `clear ai`, `clear patterns`.
 
 Confidence measures how well the geometry fits the rules – it is not a probability that the pattern will play out. Not financial advice.
+
+## Voice (Phase 3)
+
+Hold the **mic** button (top bar, or next to the command box on phones) or hold **Space** and talk; release to send. A quick tap keeps listening until you tap again.
+
+- **With an xAI API key** (gear → Settings): Grok realtime voice (`grok-voice-latest`, Speech-to-Speech API). The key is stored only in this browser's localStorage. The page mints a 5-minute client secret (`POST /v1/realtime/client_secrets`) and connects to `wss://api.x.ai/v1/realtime` with it. Push-to-talk turns, PCM16 24 kHz audio, and the chart registry exposed as function tools, so the chart changes while Grok talks. You can also type `? question` (or `grok …`) in the command box. Cost per xAI pricing: $0.08 per minute of audio, $0.004 per typed message; tool results are free.
+- **Without a key**: the browser's speech recognition (Hebrew or English) feeds the same rule-based command box, with short spoken confirmations.

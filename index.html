@@ -111,6 +111,31 @@ select.tb option{background:var(--bg2)}
 .anIt .tx b{font-weight:600}
 .anIt .tx small{color:var(--muted);font-size:11px}
 .anFoot{padding:8px 12px;color:var(--muted);font-size:10.5px;border-top:1px solid var(--border);line-height:1.45}
+/* voice */
+.micBtn{position:relative}
+.micBtn[data-state=listening]{color:#fff;background:#f23645!important;border-radius:6px;animation:mpulse 1s infinite}
+.micBtn[data-state=connecting],.micBtn[data-state=thinking]{color:#fff;background:#2962ff!important;border-radius:6px}
+.micBtn[data-state=speaking]{color:#fff;background:#089981!important;border-radius:6px}
+.micBtn[data-state=error]{color:#f23645}
+@keyframes mpulse{0%{box-shadow:0 0 0 0 rgba(242,54,69,.6)}100%{box-shadow:0 0 0 10px rgba(242,54,69,0)}}
+#vcap{position:absolute;left:50%;bottom:36px;transform:translateX(-50%);max-width:min(640px,calc(100% - 24px));background:rgba(19,23,34,.92);border:1px solid var(--border);border-radius:10px;padding:8px 14px;font-size:13px;line-height:1.45;z-index:6;pointer-events:none;display:none;box-shadow:0 6px 24px rgba(0,0,0,.5)}
+#vcap.on{display:block}
+#vstate{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
+#vcap[data-state=listening] #vstate{color:#f23645}#vcap[data-state=speaking] #vstate{color:#089981}
+#vuser{color:#d1d4dc}#vuser:not(:empty)::before{content:"🎤 ";}
+#vbot{color:#fff;font-weight:500}#vbot:not(:empty)::before{content:"Grok: ";color:var(--accent)}
+#vtools{color:var(--muted);font-size:11px}
+.setb{padding:12px 16px 16px;display:flex;flex-direction:column;gap:6px;overflow:auto}
+.setb label{font-size:12px;color:var(--muted);margin-top:8px}
+.setb input,.setb select{background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:8px 10px;font:inherit;font-size:14px;outline:none;flex:1;min-width:0}
+.setb small{color:var(--muted);font-size:11px;line-height:1.5}
+.row2{display:flex;gap:8px;align-items:center}
+.btns{margin-top:10px}
+.lnk.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+#vTestOut{font-size:12px;margin-top:8px;min-height:18px}
+#cmdRow .micBtn{flex:none;width:44px;height:38px;margin-left:6px;background:var(--bg2);border:1px solid var(--border);border-radius:6px;color:var(--text);display:flex;align-items:center;justify-content:center;touch-action:none;-webkit-user-select:none;user-select:none}
+#cmdRow .micBtn svg{width:22px;height:22px}
+.micBtn{touch-action:none;-webkit-user-select:none;user-select:none}
 #wlfoot{padding:8px 12px;color:var(--muted);font-size:11px;border-top:1px solid var(--border);line-height:1.5}
 .lnk{background:none;border:1px solid var(--border);color:var(--text);border-radius:4px;padding:4px 8px;cursor:pointer;font-size:12px}
 .lnk:hover{background:var(--bg2)}
@@ -167,11 +192,13 @@ select.tb option{background:var(--bg2)}
     <button class="tb" id="undoBtn" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
     <button class="tb" id="redoBtn" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
     <input id="cmd" dir="auto" placeholder="Command… e.g. analyze · add RSI · ETH 4h · נתח את הגרף" title="Type a command and press Enter (or press /). Examples: add RSI, remove bollinger, ETH 4h, ema 50, support 58000, analyze, find patterns and resistance, elliott, clear ai, נתח את הגרף, מצא תמיכות והתנגדויות, ספירת אליוט, נקה שרטוטי AI" autocomplete="off" spellcheck="false">
+    <button class="tb micBtn hide-m" id="micBtn" data-state="idle" title="Hold to talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <div class="sp"></div>
     <button class="tb" id="exportBtn" title="Export all drawings to a JSON file (backup)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v3h16v-3"/></svg><span class="hide-m">Export</span></button>
     <button class="tb" id="importBtn" title="Import drawings from a JSON backup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15V3m0 0L8 7m4-4 4 4"/><path d="M4 17v3h16v-3"/></svg><span class="hide-m">Import</span></button>
     <input type="file" id="importFile" accept="application/json,.json" hidden>
     <button class="tb" id="shotBtn" title="Save chart image (PNG)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+    <button class="tb" id="setBtn" title="Settings: Grok voice key, language"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     <div class="vsep"></div>
     <a class="tb" id="widgetLink" href="widget.html" title="Open the official TradingView widget view (stocks, forex, indices)" style="text-decoration:none">TradingView widget</a>
     <button class="tb" id="panelBtn" title="Show/hide watchlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
@@ -186,6 +213,7 @@ select.tb option{background:var(--bg2)}
       <div class="legend" id="legend"></div>
       <div id="selbar"></div>
       <div id="hint"></div>
+      <div id="vcap"><div id="vstate"></div><div id="vuser" dir="auto"></div><div id="vbot" dir="auto"></div><div id="vtools"></div></div>
       <div id="loading">Loading…</div>
       <div id="err"><b id="errTitle">Could not load live market data</b><div id="errMsg" style="color:var(--muted)"></div><div style="display:flex;gap:8px"><button class="lnk" id="retry">Retry</button><a class="lnk" id="errWidget" href="widget.html" style="text-decoration:none">Open in TradingView widget</a></div></div>
     </div>
@@ -199,7 +227,7 @@ select.tb option{background:var(--bg2)}
     <span id="clock"><span id="dot"></span><span id="stxt">connecting…</span> · <span id="time"></span></span>
   </div>
 
-  <div id="cmdRow"></div>
+  <div id="cmdRow"><button class="micBtn" id="micBtnM" data-state="idle" title="Hold to talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
   <aside id="panel">
     <div class="tabs"><button data-tab="wl" class="on">Watchlist</button><button data-tab="an">Analysis <span dir="rtl">· ניתוח</span></button></div>
     <div id="wlView" class="view">
@@ -227,8 +255,24 @@ select.tb option{background:var(--bg2)}
   <input class="q" id="indQ" placeholder="Search" autocomplete="off" spellcheck="false" style="text-transform:none">
   <div class="list" id="indList"></div>
 </div></div>
+<div class="modal" id="setModal"><div class="dlg" style="width:480px">
+  <header><span>Settings · הגדרות</span><button data-close>×</button></header>
+  <div class="setb">
+    <label>xAI API key (for Grok voice)</label>
+    <div class="row2"><input id="xaiKey" type="password" autocomplete="off" spellcheck="false" placeholder="xai-…"><button class="lnk" id="vShow" type="button">Show</button></div>
+    <small>Stored only in this browser (localStorage), never uploaded to the site. The page uses it to request a 5-minute voice token from xAI. Usage is billed to your xAI account (about $0.08 per minute of audio).</small>
+    <label>Voice language · שפה</label>
+    <select id="vLang"><option value="auto">Auto (Grok detects; browser speech uses Hebrew)</option><option value="he-IL">עברית (Hebrew)</option><option value="en-US">English</option></select>
+    <label>Grok voice</label>
+    <input id="vVoice" list="vVoices" placeholder="eve" spellcheck="false"><datalist id="vVoices"><option value="eve"><option value="ara"><option value="rex"><option value="sal"><option value="leo"></datalist>
+    <div id="vTestOut"></div>
+    <div class="row2 btns"><button class="lnk" id="vTest" type="button">Test key</button><button class="lnk" id="vForget" type="button">Forget key</button><span style="flex:1"></span><button class="lnk pri" id="vSave" type="button">Save</button></div>
+    <small>Voice: hold the mic button (or hold Space) while you talk, release to send. A quick tap starts listening until you tap again. Without a key the browser's own speech recognition runs the same commands as the command box.</small>
+  </div>
+</div></div>
 <div id="tip"></div>
-<script src="analysis.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="analysis.js?v=7"></script>
+<script src="app.js?v=7"></script>
+<script src="voice.js?v=7"></script>
 </body>
 </html>
