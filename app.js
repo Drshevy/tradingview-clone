@@ -1118,9 +1118,33 @@ cmd.addEventListener('keydown', async e => {
   const ask = text.match(/^(?:\?|grok\b[:,]?|גרוק\b[:,]?)\s*(.+)$/i);
   if (ask) { if (!window.TVVoice || !TVVoice.hasKey()) { flash('Add your xAI key in Settings (gear) to ask Grok'); cmd.value = text; return; } TVVoice.ask(ask[1]).catch(err => flash('Grok: ' + err.message)); return; }
   // commands run one after another, the box stays usable meanwhile
-  cmdChain = cmdChain.then(() => runCommand(text)).then(r => {
-    flash(r.message || (r.ok ? 'Done' : 'Could not run command'));
+  // conversational phrases go through TVIntent (same path as voice) so a typed
+  // "תראה לי איפה הביטקוין יכול לעצור" actually draws S/R, and a follow-up answers a question
+  cmdChain = cmdChain.then(async () => {
+    if (window.TVIntent) {
+      const res = await TVIntent.handle(text);
+      if (res.kind === 'ask') {
+        flash('❓ ' + res.text);
+        if (window.TVVoice && TVVoice._ui) TVVoice._ui.caption({ bot: '❓ ' + res.text });
+        return res;
+      }
+      if (res.kind === 'cancel') {
+        const m = res.say[res.lang]; flash(m);
+        if (window.TVVoice && TVVoice._ui) TVVoice._ui.caption({ bot: m });
+        return res;
+      }
+      if (res.kind === 'run') {
+        const r = res.r || {};
+        flash(r.message || (r.ok ? 'Done' : 'Could not run command'));
+        if (!r.ok) { if (!cmd.value) cmd.value = text; cmd.classList.add('bad'); }
+        return r;
+      }
+    }
+    const r = await runCommand(text);
+    const he = /[\u0590-\u05FF]/.test(text);
+    flash(r.message || (r.ok ? 'Done' : (he ? 'לא הבנתי את הפקודה' : 'Could not run command')));
     if (!r.ok) { if (!cmd.value) cmd.value = text; cmd.classList.add('bad'); }
+    return r;
   }).catch(err => flash('Command failed: ' + err.message));
 });
 let cmdChain = Promise.resolve();

@@ -119,3 +119,13 @@ Voice no longer depends on exact keywords. Two layers:
 5. after a question the mic re-opens by itself for up to 9 s (`TVVoice.web.autoListen = false` disables it).
 
 Precise commands ("תוסיף RSI", "ETH 4h") still go straight to the exact parser. Tests: `tv-test/conversation-test.mjs`.
+
+
+### Mic failure messages
+The fallback mic (no xAI key) shows a clear Hebrew (or English, if the voice language is en-US) on-screen message for each failure, and no longer overwrites a permission error with a generic "didn't catch that":
+- no speech recognition in this browser (Firefox, or an in-app browser such as WhatsApp / Telegram / Instagram on iPhone — open the site in Safari);
+- microphone permission denied;
+- nothing was heard;
+- the phrase was not understood.
+
+On iPhone, recognition is tap-to-toggle (`continuous` is off, because hold-to-talk cuts Safari off) and a finger slipping off the button no longer cancels the turn. After a clarifying question the mic does not auto-start (iOS blocks that without a fresh tap); the caption says to tap the mic to answer.

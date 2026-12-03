@@ -265,19 +265,102 @@ function spokenReply(text, r) {
   if (an.length) { const s = an[an.length - 1].summary[he ? 'he' : 'en'] || ''; return s.split(/(?<=\.)\s/).slice(0, 3).join(' ').replace(/^[A-Z0-9]+ [0-9A-Za-z]+:\s*/, '').replace(/(\d{1,3}(?:,\d{3})+)\.\d+/g, '$1'); }
   return he ? 'בוצע' : 'Done. ' + (r.message || '');
 }
+
+function uiLang() { return ls.get(LSK.lang, 'he-IL') === 'en-US' ? 'en' : 'he'; }
+function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+function isTouch() { return (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) || /Mobi|Android|iPhone|iPad|iPod/.test(navigator.userAgent); }
+function isFirefox() { return /Firefox\//.test(navigator.userAgent) && !/Seamonkey/i.test(navigator.userAgent); }
+function inAppBrowser() { return /FBAN|FBAV|FB_IAB|Instagram|Line\/|WhatsApp|Telegram|Twitter|X\/|Snapchat|TikTok|musical_ly|Pinterest|LinkedInApp|GSA\/|DuckDuckGo|Gmail|Messenger|; wv\)|; wv |WebView/.test(navigator.userAgent); }
+const FAIL = {
+  nosupport: {
+    he: 'זיהוי דיבור לא נתמך בדפדפן הזה. באייפון פתחו את האתר ב-Safari (לא מתוך WhatsApp, Telegram או רשתות חברתיות). אפשר להוסיף מפתח xAI בהגדרות (גלגל שיניים) או להקליד פקודה בתיבה.',
+    en: 'Speech recognition is not supported in this browser. On iPhone, open the site in Safari (not inside WhatsApp, Telegram, or another app). You can add an xAI key in Settings (gear) or type a command in the box.'
+  },
+  permission: {
+    he: 'אין הרשאה למיקרופון. אשרו גישה בהגדרות הדפדפן, או הקלידו פקודה בתיבה.',
+    en: 'Microphone permission denied. Allow access in the browser settings, or type a command in the box.'
+  },
+  nospeech: {
+    he: 'לא שמעתי דבר. הקישו על המיקרופון ודברו, והקישו שוב לשליחה — או הקלידו בתיבה.',
+    en: 'I did not hear anything. Tap the mic, speak, and tap again to send — or type in the box.'
+  },
+  notunderstood: {
+    he: 'לא הבנתי. נסו שוב, או הקלידו את הפקודה בתיבה.',
+    en: 'I did not understand. Try again, or type the command in the box.'
+  },
+  network: {
+    he: 'שירות זיהוי הדיבור לא זמין כרגע (שגיאת רשת). נסו שוב, או הקלידו בתיבה.',
+    en: 'The speech recognition service is unavailable (network error). Try again, or type in the box.'
+  },
+  capture: {
+    he: 'לא ניתן לגשת למיקרופון. בדקו את הגדרות המכשיר, או הקלידו בתיבה.',
+    en: 'Cannot access the microphone. Check the device settings, or type in the box.'
+  },
+  sr: {
+    he: 'זיהוי הדיבור נכשל',
+    en: 'Speech recognition failed'
+  }
+};
+function failMsg(code, extra) {
+  const lang = uiLang();
+  let pack = FAIL[code] || FAIL.sr;
+  if (code === 'nosupport') {
+    if (inAppBrowser()) pack = {
+      he: 'זיהוי דיבור לא עובד בדפדפן המובנה של האפליקציה. באייפון לחצו על Share / פתח ב-Safari. אפשר גם להוסיף מפתח xAI בהגדרות או להקליד פקודה בתיבה.',
+      en: 'Speech recognition does not work in this in-app browser. On iPhone, tap Share and Open in Safari. You can also add an xAI key in Settings or type a command in the box.'
+    };
+    else if (isFirefox()) pack = {
+      he: 'פיירפוקס לא תומך בזיהוי דיבור בדפדפן. השתמשו ב-Chrome או Safari, הוסיפו מפתח xAI בהגדרות, או הקלידו בתיבה.',
+      en: 'Firefox has no built-in speech recognition. Use Chrome or Safari, add an xAI key in Settings, or type in the box.'
+    };
+  }
+  let t = pack[lang] || pack.he;
+  if (extra && (code === 'sr')) t += ': ' + extra;
+  return t;
+}
+function showFail(code, extra) {
+  const t = failMsg(code, extra);
+  ui.state('error', t);
+  return t;
+}
+function labels() {
+  return uiLang() === 'he' ? {
+    idle: 'הקישו או החזיקו כדי לדבר',
+    connecting: 'מתחבר ל-Grok…',
+    listening: 'מאזין… הקישו שוב לשליחה',
+    thinking: 'חושב…',
+    speaking: 'מדבר… הקישו כדי להפסיק',
+    error: 'שגיאת קול'
+  } : {
+    idle: 'Hold to talk (or hold Space)',
+    connecting: 'Connecting to Grok…',
+    listening: 'Listening… tap again to send',
+    thinking: 'Thinking…',
+    speaking: 'Speaking… tap to interrupt',
+    error: 'Voice error'
+  };
+}
+
 class WebSpeech {
   constructor(ui) { this.ui = ui; this.rec = null; this.final = ''; this.interim = ''; this.state = 'idle'; }
   get supported() { return !!SR(); }
   lang() { const l = ls.get(LSK.lang, 'he-IL'); return l === 'en-US' ? 'en-US' : 'he-IL'; }
   startTalk(opts) {
     opts = opts || {}; if (this.rec) { const old = this.rec; this.rec = null; try { old.abort(); } catch (_e) { } }
-    const C = SR(); if (!C) throw new Error('This browser has no speech recognition – add an xAI key in Settings (gear) for Grok voice, or use Chrome / Edge / Safari');
+    const C = SR(); if (!C) throw new Error(failMsg('nosupport'));
     if (window.speechSynthesis) speechSynthesis.cancel();
-    this.final = ''; this.interim = '';
-    const rec = this.rec = new C(); rec.lang = this.lang(); rec.interimResults = true; rec.continuous = !opts.auto; rec.maxAlternatives = 5; this.alts = [];
-    if (opts.auto) { clearTimeout(this.autoT); this.autoT = setTimeout(() => { if (this.rec === rec) { try { rec.stop(); } catch (_e) { } } }, 9000); }
+    this.final = ''; this.interim = ''; this.err = null;
+    const rec = this.rec = new C(); rec.lang = this.lang(); rec.interimResults = true; rec.continuous = !opts.auto && !isIOS(); rec.maxAlternatives = 5; this.alts = [];
+    if (opts.auto || isIOS()) { clearTimeout(this.autoT); this.autoT = setTimeout(() => { if (this.rec === rec) { try { rec.stop(); } catch (_e) { } } }, opts.auto ? 9000 : 15000); }
     rec.onresult = e => { let fin = '', int = ''; const alts = []; for (let i = 0; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) { fin += t; alts.push(Array.prototype.map.call(e.results[i], a => a.transcript)); } else int += t; } this.final = fin; this.interim = int; this.alts = alts; this.ui.caption({ user: (fin + ' ' + int).trim() }); };
-    rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') this.ui.state('error', 'Microphone permission denied'); else if (e.error !== 'aborted' && e.error !== 'no-speech') this.ui.caption({ error: 'Speech recognition: ' + e.error }); };
+    rec.onerror = e => {
+      this.err = (e && e.error) || 'error';
+      if (this.err === 'not-allowed' || this.err === 'service-not-allowed') showFail('permission');
+      else if (this.err === 'no-speech') showFail('nospeech');
+      else if (this.err === 'network') showFail('network');
+      else if (this.err === 'audio-capture') showFail('capture');
+      else if (this.err !== 'aborted') showFail('sr', this.err);
+    };
     rec.onend = () => { if (this.rec === rec) { this.rec = null; this.done(); } };
     this.state = 'listening'; this.ui.state('listening'); rec.start();
   }
@@ -291,8 +374,10 @@ class WebSpeech {
     return text || (this.final + ' ' + this.interim).trim();
   }
   async done() {
+    talking = false; toggled = false;
     const text = this.best();
-    if (!text) { this.state = 'idle'; this.ui.state('idle', 'Did not catch that'); return; }
+    if (this.err && this.err !== 'aborted') { this.state = 'error'; return; }
+    if (!text) { this.state = 'error'; showFail('nospeech'); return; }
     return this.run(text);
   }
   async run(text) {
@@ -300,7 +385,9 @@ class WebSpeech {
     let res; try { res = window.TVIntent ? await window.TVIntent.handle(text) : { kind: 'none' }; } catch (e) { console.warn('intent', e); res = { kind: 'none' }; }
     if (res.kind === 'ask') {
       this.ui.caption({ bot: '❓ ' + res.text }); this.state = 'speaking'; this.ui.state('speaking'); this.lastReply = res.text;
-      speak(res.text, res.lang === 'he' ? 'he-IL' : 'en-US', () => { if (this.state === 'speaking') { this.state = 'idle'; this.ui.state('idle'); } if (this.autoListen !== false && this.supported && window.TVIntent.state.pending) { try { this.startTalk({ auto: true }); } catch (_e) { } } });
+      const canAuto = this.autoListen !== false && this.supported && !isIOS();
+      if (!canAuto && window.TVIntent && TVIntent.state.pending) this.ui.caption({ bot: '❓ ' + res.text, note: uiLang() === 'he' ? 'הקישו על המיקרופון כדי לענות' : 'Tap the mic to answer' });
+      speak(res.text, res.lang === 'he' ? 'he-IL' : 'en-US', () => { if (this.state === 'speaking') { this.state = 'idle'; this.ui.state('idle'); } if (canAuto && window.TVIntent.state.pending) { try { this.startTalk({ auto: true }); } catch (_e) { } } });
       return { ok: true, asked: true, question: res.text, options: res.options, results: [], message: res.text };
     }
     if (res.kind === 'cancel') {
@@ -332,10 +419,11 @@ function showRemote(e) {
 }
 const ui = {
   state(s, extra) {
-    document.querySelectorAll('.micBtn').forEach(b => { b.dataset.state = s; b.title = (extra && s === 'error' ? extra : LABEL[s]) + (hasKey() ? ' · Grok voice' : ' · browser speech'); });
+    const L = labels();
+    document.querySelectorAll('.micBtn').forEach(b => { b.dataset.state = s; b.title = (extra && s === 'error' ? extra : L[s]) + (hasKey() ? ' · Grok voice' : (uiLang() === 'he' ? ' · דיבור בדפדפן' : ' · browser speech')); });
     const c = $('vcap'); if (!c) return;
     c.dataset.state = s;
-    $('vstate').textContent = { idle: '', connecting: 'Connecting…', listening: '● Listening', thinking: '… Thinking', speaking: '♪ Speaking', error: '⚠ ' }[s] + (s === 'error' ? (extra || '') : '');
+    $('vstate').textContent = { idle: '', connecting: uiLang() === 'he' ? 'מתחבר…' : 'Connecting…', listening: uiLang() === 'he' ? '● מאזין' : '● Listening', thinking: uiLang() === 'he' ? '… חושב' : '… Thinking', speaking: uiLang() === 'he' ? '♪ מדבר' : '♪ Speaking', error: '⚠ ' }[s] + (s === 'error' ? (extra || '') : '');
     if (extra && s !== 'error') ui.caption({ note: extra });
     if (s !== 'idle') { c.classList.add('on'); clearTimeout(capT); } else { clearTimeout(capT); capT = setTimeout(() => c.classList.remove('on'), 6000); }
     if (s === 'error') { clearTimeout(capT); capT = setTimeout(() => c.classList.remove('on'), 8000); }
@@ -362,8 +450,17 @@ async function start() {
 async function stop() { if (!talking) return; talking = false; toggled = false; try { await engine().stopTalk(); } catch (e) { ui.state('error', e.message); } }
 function bindMic(btn) {
   btn.addEventListener('pointerdown', e => { e.preventDefault(); if (toggled) { stop(); return; } const en = engine(); if (en.state === 'speaking' && en === grok) grok.bargeIn(); downAt = Date.now(); start(); });
-  btn.addEventListener('pointerup', e => { e.preventDefault(); if (!talking || toggled) return; if (Date.now() - downAt < 350) { toggled = true; ui.caption({ note: 'Listening – tap the mic again to send' }); } else stop(); });
-  btn.addEventListener('pointerleave', () => { if (talking && !toggled && Date.now() - downAt >= 350) stop(); });
+  btn.addEventListener('pointerup', e => {
+    e.preventDefault(); if (!talking || toggled) return;
+    // iOS: hold-to-talk cuts recognition off; treat every press as tap-to-toggle
+    if (isIOS() || Date.now() - downAt < 350) {
+      toggled = true;
+      ui.caption({ note: uiLang() === 'he' ? 'מאזין… הקישו שוב על המיקרופון לשליחה' : 'Listening – tap the mic again to send' });
+    } else stop();
+  });
+  // on a phone, a finger slipping a few pixels off the small button used to cancel the turn
+  btn.addEventListener('pointerleave', () => { if (isTouch() || isIOS()) return; if (talking && !toggled && Date.now() - downAt >= 350) stop(); });
+  btn.addEventListener('pointercancel', () => { if (talking && !toggled) stop(); });
   btn.addEventListener('contextmenu', e => e.preventDefault());
 }
 document.querySelectorAll('.micBtn').forEach(bindMic);
@@ -402,5 +499,5 @@ if ($('setBtn')) {
 }
 ui.state('idle');
 
-window.TVVoice = { showRemote, _ui: ui, config: cfg, TOOLS, toolSchemas, runTool, compactResult, instructions, grok, web, engine, start, stop, speak, spokenReply, hasKey, ask: text => grok.ask(text), floatToPcm16, b64FromBytes, MODEL };
+window.TVVoice = { showRemote, _ui: ui, config: cfg, TOOLS, toolSchemas, runTool, compactResult, instructions, grok, web, engine, start, stop, speak, spokenReply, hasKey, ask: text => grok.ask(text), floatToPcm16, b64FromBytes, MODEL, failMsg, showFail, uiLang, isIOS, inAppBrowser };
 })();
