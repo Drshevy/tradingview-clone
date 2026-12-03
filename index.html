@@ -6,7 +6,7 @@
 <link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#131722">
-<script src="compat.js?v=14"></script>
+<script src="compat.js?v=15"></script>
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 :root{--bg:#131722;--bg2:#1e222d;--bg3:#2a2e39;--border:#2a2e39;--text:#d1d4dc;--muted:#787b86;--up:#089981;--down:#f23645;--accent:#2962ff}
@@ -114,6 +114,13 @@ select.tb option{background:var(--bg2)}
 .anFoot{padding:8px 12px;color:var(--muted);font-size:10.5px;border-top:1px solid var(--border);line-height:1.45}
 /* voice */
 .micBtn{position:relative}
+#vlevel{display:none;height:6px;margin-top:6px;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden}
+#vcap[data-state=listening] #vlevel{display:block}
+#vlevel i{display:block;height:100%;width:0;background:#089981;border-radius:3px;transition:width .08s linear}
+#vlevel.quiet i{background:#f23645}
+.micBtn .micLevel{position:absolute;left:5px;right:5px;bottom:3px;height:3px;background:rgba(255,255,255,.22);border-radius:2px;overflow:hidden;display:none;pointer-events:none}
+.micBtn[data-state=listening] .micLevel{display:block}
+.micBtn .micLevel i{display:block;height:100%;width:0;background:#fff;border-radius:2px;transition:width .08s linear}
 .micBtn[data-state=listening]{color:#fff;background:#f23645!important;border-radius:6px;animation:mpulse 1s infinite}
 .micBtn[data-state=connecting],.micBtn[data-state=thinking]{color:#fff;background:#2962ff!important;border-radius:6px}
 .micBtn[data-state=speaking]{color:#fff;background:#089981!important;border-radius:6px}
@@ -252,7 +259,7 @@ body.mode-remote #remote{display:flex;grid-area:remote;flex-direction:column;gap
     <button class="tb" id="undoBtn" title="Undo (Ctrl+Z)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
     <button class="tb" id="redoBtn" title="Redo (Ctrl+Y)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
     <input id="cmd" dir="auto" placeholder="Command… e.g. analyze · add RSI · ETH 4h · נתח את הגרף" title="Type a command and press Enter (or press /). Examples: add RSI, remove bollinger, ETH 4h, ema 50, support 58000, analyze, find patterns and resistance, elliott, clear ai, נתח את הגרף, מצא תמיכות והתנגדויות, ספירת אליוט, נקה שרטוטי AI" autocomplete="off" spellcheck="false">
-    <button class="tb micBtn hide-m" id="micBtn" data-state="idle" title="Hold to talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <button class="tb micBtn hide-m" id="micBtn" data-state="idle" title="Hold to talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="micLevel" aria-hidden="true"><i></i></span></button>
     <div class="sp"></div>
     <button class="tb" id="exportBtn" title="Export all drawings to a JSON file (backup)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v3h16v-3"/></svg><span class="hide-m">Export</span></button>
     <button class="tb" id="importBtn" title="Import drawings from a JSON backup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15V3m0 0L8 7m4-4 4 4"/><path d="M4 17v3h16v-3"/></svg><span class="hide-m">Import</span></button>
@@ -276,7 +283,7 @@ body.mode-remote #remote{display:flex;grid-area:remote;flex-direction:column;gap
       <div class="legend" id="legend"></div>
       <div id="selbar"></div>
       <div id="hint"></div>
-      <div id="vcap"><div id="vstate"></div><div id="vuser" dir="auto"></div><div id="vbot" dir="auto"></div><div id="vtools"></div></div>
+      <div id="vcap"><div id="vstate"></div><div id="vuser" dir="auto"></div><div id="vbot" dir="auto"></div><div id="vlevel"><i></i></div><div id="vtools"></div></div>
       <div id="loading">Loading…</div>
       <div id="err"><b id="errTitle">Could not load live market data</b><div id="errMsg" style="color:var(--muted)"></div><div style="display:flex;gap:8px"><button class="lnk" id="retry">Retry</button><a class="lnk" id="errWidget" href="widget.html" style="text-decoration:none">Open in TradingView widget</a></div></div>
     </div>
@@ -291,7 +298,7 @@ body.mode-remote #remote{display:flex;grid-area:remote;flex-direction:column;gap
   </div>
 
   <div id="remote">
-    <div class="rtop"><button class="micBtn big" id="micBtnR" data-state="idle" title="Hold to talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><div class="rhint">Hold to talk · החזק ודבר<br><small>Changes show on the TV instantly</small></div></div>
+    <div class="rtop"><button class="micBtn big" id="micBtnR" data-state="idle" title="Hold to talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="micLevel" aria-hidden="true"><i></i></span></button><div class="rhint">Hold to talk · החזק ודבר<br><small>Changes show on the TV instantly</small></div></div>
     <div id="rCmd"></div>
     <div class="chips"><button data-sym="BTCUSDT">BTC</button><button data-sym="ETHUSDT">ETH</button><button data-sym="SOLUSDT">SOL</button><button data-sym="XRPUSDT">XRP</button><button data-sym="BNBUSDT">BNB</button><button data-sym="DOGEUSDT">DOGE</button></div>
     <div class="chips"><button data-tf="5m">5m</button><button data-tf="15m">15m</button><button data-tf="1h">1h</button><button data-tf="4h">4h</button><button data-tf="1D">1D</button><button data-tf="1W">1W</button></div>
@@ -299,7 +306,7 @@ body.mode-remote #remote{display:flex;grid-area:remote;flex-direction:column;gap
     <div class="chips an"><button data-an="analyzeAll">Analyze · נתח</button><button data-an="findSupportResistance">S/R</button><button data-an="findTrendlines">Trendlines</button><button data-an="findPatterns">Patterns</button><button data-an="elliottWave">Elliott</button><button data-an="clear">Clear AI</button></div>
     <div class="chips"><button data-act="undo">↶ Undo</button><button data-act="redo">↷ Redo</button><button data-act="chart">Chart on/off</button></div>
   </div>
-  <div id="cmdRow"><button class="micBtn" id="micBtnM" data-state="idle" title="Hold to talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
+  <div id="cmdRow"><button class="micBtn" id="micBtnM" data-state="idle" title="Hold to talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span class="micLevel" aria-hidden="true"><i></i></span></button></div>
   <aside id="panel">
     <div class="tabs"><button data-tab="wl" class="on">Watchlist</button><button data-tab="an">Analysis <span dir="rtl">· ניתוח</span></button></div>
     <div id="wlView" class="view">
@@ -359,12 +366,12 @@ body.mode-remote #remote{display:flex;grid-area:remote;flex-direction:column;gap
 <button id="kioskOff" title="Show toolbars (K)">☰</button>
 <div id="tip"></div>
 <script src="analysis.js?v=9"></script>
-<script src="hebrew.js?v=14"></script>
-<script src="app.js?v=14"></script>
-<script src="intent.js?v=14"></script>
-<script src="voice.js?v=14"></script>
+<script src="hebrew.js?v=15"></script>
+<script src="app.js?v=15"></script>
+<script src="intent.js?v=15"></script>
+<script src="voice.js?v=15"></script>
 <script src="vendor/qrcode.js?v=1"></script>
 <script src="vendor/peerjs.min.js?v=1.5.4"></script>
-<script src="sync.js?v=14"></script>
+<script src="sync.js?v=15"></script>
 </body>
 </html>

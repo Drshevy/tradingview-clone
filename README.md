@@ -129,3 +129,5 @@ The fallback mic (no xAI key) shows a clear Hebrew (or English, if the voice lan
 - the phrase was not understood.
 
 On iPhone, recognition is tap-to-toggle (`continuous` is off, because hold-to-talk cuts Safari off) and a finger slipping off the button no longer cancels the turn. After a clarifying question the mic does not auto-start (iOS blocks that without a fresh tap); the caption says to tap the mic to answer.
+
+On iPhone the reliable path is a Grok (xAI) key in Settings: the app then records through getUserMedia, unlocking AudioContext and asking for the mic *inside the tap*. A green level bar in the caption (and on the mic button) shows whether the mic is actually picking up sound. Without a key, Safari's own speech recognition is tried, but it often hears nothing; if the bar moves and no transcript arrives, the app says so and asks you to add a key or type. In WhatsApp/X, open the site in Safari. Permission is granted under Settings → Safari → Microphone.

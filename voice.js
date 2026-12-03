@@ -12,6 +12,8 @@ const XAI = 'https://api.x.ai/v1', MODEL = 'grok-voice-latest', RATE = 24000;
 const LSK = { key: 'tvc3_xai_key', lang: 'tvc3_voice_lang', voice: 'tvc3_voice_name' };
 const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (_e) { return d; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_e) { } } };
 const cfg = { WebSocket: window.WebSocket, fetch: (...a) => window.fetch(...a), maxToolRounds: 8 };
+const AC = window.AudioContext || window.webkitAudioContext;
+let unlockedCtx = null, primeP = null, primedStream = null, lastLevel = 0, levelPeak = 0, quietT = 0, stopLevel = null;
 
 // ---------------------------------------------------------------- tools
 const PT = (d) => ({ type: 'object', description: d, properties: { time: { type: 'string', description: 'ISO 8601 date-time or unix seconds as a string. Omit for the latest candle.' }, price: { type: 'number' } }, required: ['price'] });
@@ -124,24 +126,154 @@ function floatToPcm16(f32, inRate) {
   return out;
 }
 const WORKLET = `class P extends AudioWorkletProcessor{process(i){const c=i[0]&&i[0][0];if(c)this.port.postMessage(c.slice(0));return true}}registerProcessor('tvc-mic',P);`;
+function unlockAudio() {
+  if (!AC) return null;
+  try {
+    if (!unlockedCtx || unlockedCtx.state === 'closed') {
+      try { unlockedCtx = new AC({ sampleRate: RATE }); } catch (_e) { unlockedCtx = new AC(); }
+    }
+    if (unlockedCtx.state === 'suspended') unlockedCtx.resume();
+    // a one-sample silent buffer is what actually unlocks iOS audio inside the tap
+    const buf = unlockedCtx.createBuffer(1, 1, unlockedCtx.sampleRate || 44100);
+    const src = unlockedCtx.createBufferSource(); src.buffer = buf; src.connect(unlockedCtx.destination); src.start(0);
+  } catch (_e) { }
+  try { if (typeof grok !== 'undefined' && grok && grok.player) grok.player.ensure(); } catch (_e) { }
+  return unlockedCtx;
+}
+function getMicStream() {
+  const md = navigator.mediaDevices;
+  if (!md || !md.getUserMedia) {
+    const err = new Error(failMsg('nosupport')); err.code = 'nosupport'; return Promise.reject(err);
+  }
+  return md.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }).catch(() => md.getUserMedia({ audio: true })).catch(e => {
+    const name = String((e && (e.name || e.message)) || '');
+    const code = /NotAllowed|Permission|Denied|security/i.test(name) ? 'permission' : 'capture';
+    const err = new Error(failMsg(code)); err.code = code; err.cause = e; throw err;
+  });
+}
+function primeMic() {
+  if (primedStream && primedStream.getTracks().some(t => t.readyState === 'live')) return Promise.resolve(primedStream);
+  if (primeP) return primeP;
+  primeP = getMicStream().then(s => { primedStream = s; return s; }).catch(e => { primeP = null; throw e; });
+  return primeP;
+}
+function setMicLevel(rms) {
+  lastLevel = rms;
+  if (rms > levelPeak) levelPeak = rms;
+  const pct = Math.min(100, Math.round(Math.sqrt(Math.max(0, rms)) * 260));
+  const nodes = document.querySelectorAll('.micLevel > i, #vlevel > i');
+  for (let i = 0; i < nodes.length; i++) nodes[i].style.width = pct + '%';
+  const bar = document.getElementById('vlevel');
+  if (bar) { if (pct < 6) bar.classList.add('quiet'); else bar.classList.remove('quiet'); }
+}
+function beginListenLevels() {
+  levelPeak = 0; lastLevel = 0;
+  const nodes = document.querySelectorAll('.micLevel > i, #vlevel > i');
+  for (let i = 0; i < nodes.length; i++) nodes[i].style.width = '0';
+  clearTimeout(quietT);
+  quietT = setTimeout(() => {
+    if (levelPeak < 0.012) {
+      const el = document.getElementById('vtools');
+      if (el) el.textContent = failMsg('nolevel');
+    }
+  }, 2800);
+}
+function hideMicLevel() {
+  clearTimeout(quietT);
+  const nodes = document.querySelectorAll('.micLevel > i, #vlevel > i');
+  for (let i = 0; i < nodes.length; i++) nodes[i].style.width = '0';
+  const bar = document.getElementById('vlevel'); if (bar) bar.classList.remove('quiet');
+}
+function attachLevelMeter(stream) {
+  const ctx = unlockAudio();
+  if (!ctx || !stream) return null;
+  try {
+    const src = ctx.createMediaStreamSource(stream);
+    const an = ctx.createAnalyser(); an.fftSize = 256;
+    src.connect(an);
+    const silent = ctx.createGain(); silent.gain.value = 0; an.connect(silent); silent.connect(ctx.destination);
+    const t = setInterval(() => {
+      const a = new Uint8Array(an.fftSize);
+      try { an.getByteTimeDomainData(a); } catch (_e) { return; }
+      let sum = 0; for (let i = 0; i < a.length; i++) { const v = (a[i] - 128) / 128; sum += v * v; }
+      setMicLevel(Math.sqrt(sum / a.length));
+    }, 80);
+    return () => { clearInterval(t); try { src.disconnect(); an.disconnect(); silent.disconnect(); } catch (_e) { } hideMicLevel(); };
+  } catch (_e) { return null; }
+}
+function releasePrimed() {
+  primeP = null;
+  if (primedStream) { try { primedStream.getTracks().forEach(t => t.stop()); } catch (_e) { } primedStream = null; }
+}
 class Mic {
-  constructor(onChunk) { this.onChunk = onChunk; this.ctx = null; this.stream = null; this.node = null; this.buf = []; this.len = 0; }
-  async start() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('This browser has no microphone access (needs HTTPS and a browser with getUserMedia)');
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } });
-    try { this.ctx = new AudioContext({ sampleRate: RATE }); } catch (_e) { this.ctx = new AudioContext(); }
-    await this.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })));
-    const src = this.ctx.createMediaStreamSource(this.stream);
-    this.node = new AudioWorkletNode(this.ctx, 'tvc-mic');
-    this.node.port.onmessage = e => { if (!this.ctx) return; this.buf.push(e.data); this.len += e.data.length; if (this.len >= this.ctx.sampleRate * 0.1) this.flush(); };
-    src.connect(this.node);
+  constructor(onChunk, onLevel) { this.onChunk = onChunk; this.onLevel = onLevel || null; this.ctx = null; this.stream = null; this.node = null; this.proc = null; this.src = null; this.analyser = null; this.silent = null; this.buf = []; this.len = 0; this._ownsCtx = false; this._ownsStream = false; this.fallback = false; }
+  async start(pre) {
+    pre = pre || {};
+    this.stream = pre.stream || (primedStream && primedStream.getTracks().some(t => t.readyState === 'live') ? primedStream : null);
+    if (!this.stream) this.stream = await getMicStream();
+    this._ownsStream = this.stream !== primedStream && this.stream !== (pre.stream || null);
+    const shared = pre.ctx || unlockedCtx;
+    if (shared && shared.state !== 'closed') {
+      this.ctx = shared; this._ownsCtx = false;
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+    } else {
+      try { this.ctx = new AC({ sampleRate: RATE }); } catch (_e) { this.ctx = new AC(); }
+      this._ownsCtx = true;
+      if (this.ctx.state === 'suspended') await this.ctx.resume();
+    }
+    this.src = this.ctx.createMediaStreamSource(this.stream);
+    this.analyser = this.ctx.createAnalyser(); this.analyser.fftSize = 256;
+    this.src.connect(this.analyser);
+    this._lv = setInterval(() => {
+      if (!this.analyser) return;
+      const a = new Uint8Array(this.analyser.fftSize);
+      try { this.analyser.getByteTimeDomainData(a); } catch (_e) { return; }
+      let sum = 0; for (let i = 0; i < a.length; i++) { const v = (a[i] - 128) / 128; sum += v * v; }
+      const rms = Math.sqrt(sum / a.length);
+      if (this.onLevel) this.onLevel(rms); else setMicLevel(rms);
+    }, 80);
+    let workletOk = false;
+    if (this.ctx.audioWorklet && this.ctx.audioWorklet.addModule) {
+      try {
+        await this.ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' })));
+        this.node = new AudioWorkletNode(this.ctx, 'tvc-mic');
+        this.node.port.onmessage = e => { if (!this.ctx) return; this.buf.push(e.data); this.len += e.data.length; if (this.len >= this.ctx.sampleRate * 0.1) this.flush(); };
+        this.analyser.connect(this.node);
+        this.silent = this.ctx.createGain(); this.silent.gain.value = 0; this.node.connect(this.silent); this.silent.connect(this.ctx.destination);
+        workletOk = true;
+      } catch (_e) { workletOk = false; }
+    }
+    if (!workletOk) {
+      if (!this.ctx.createScriptProcessor) throw new Error(failMsg('capture'));
+      this.fallback = true;
+      const proc = this.proc = this.ctx.createScriptProcessor(4096, 1, 1);
+      proc.onaudioprocess = ev => {
+        if (!this.ctx) return;
+        const d = ev.inputBuffer.getChannelData(0);
+        this.buf.push(new Float32Array(d)); this.len += d.length;
+        if (this.len >= this.ctx.sampleRate * 0.1) this.flush();
+      };
+      this.analyser.connect(proc);
+      this.silent = this.ctx.createGain(); this.silent.gain.value = 0; proc.connect(this.silent); this.silent.connect(this.ctx.destination);
+    }
   }
   flush() { if (!this.len || !this.ctx) return; const f = new Float32Array(this.len); let o = 0; for (const b of this.buf) { f.set(b, o); o += b.length; } this.buf = []; this.len = 0; this.onChunk(floatToPcm16(f, this.ctx.sampleRate)); }
-  stop() { try { this.flush(); } catch (_e) { } if (this.stream) this.stream.getTracks().forEach(t => t.stop()); if (this.ctx) this.ctx.close().catch(() => { }); if (this.node) this.node.port.onmessage = null; this.ctx = this.stream = this.node = null; this.buf = []; this.len = 0; }
+  stop() {
+    clearInterval(this._lv);
+    try { this.flush(); } catch (_e) { }
+    try { if (this.proc) { this.proc.onaudioprocess = null; this.proc.disconnect(); } } catch (_e) { }
+    try { if (this.node) { this.node.port.onmessage = null; this.node.disconnect(); } } catch (_e) { }
+    try { if (this.analyser) this.analyser.disconnect(); } catch (_e) { }
+    try { if (this.src) this.src.disconnect(); } catch (_e) { }
+    try { if (this.silent) this.silent.disconnect(); } catch (_e) { }
+    if (this._ownsStream && this.stream) try { this.stream.getTracks().forEach(t => t.stop()); } catch (_e) { }
+    if (this._ownsCtx && this.ctx) this.ctx.close().catch(() => { });
+    this.ctx = this.stream = this.node = this.proc = this.src = this.analyser = this.silent = null; this.buf = []; this.len = 0;
+  }
 }
 class Player {
   constructor() { this.ctx = null; this.t = 0; this.srcs = new Set(); this.onIdle = null; }
-  ensure() { if (!this.ctx) { try { this.ctx = new AudioContext({ sampleRate: RATE }); } catch (_e) { this.ctx = new AudioContext(); } } if (this.ctx.state === 'suspended') this.ctx.resume(); return this.ctx; }
+  ensure() { if (!this.ctx) { try { this.ctx = new AC({ sampleRate: RATE }); } catch (_e) { this.ctx = new AC(); } } if (this.ctx.state === 'suspended') this.ctx.resume(); return this.ctx; }
   push(b64) {
     const ctx = this.ensure(), u8 = bytesFromB64(b64), pcm = new Int16Array(u8.buffer, 0, u8.length >> 1); if (!pcm.length) return;
     const buf = ctx.createBuffer(1, pcm.length, RATE), ch = buf.getChannelData(0); for (let i = 0; i < pcm.length; i++) ch[i] = pcm[i] / 32768;
@@ -194,21 +326,26 @@ class GrokVoice {
     const conn = this.connect();
     if (!this.mic) {
       // the mic stays warm for 30 s after a turn so the next press records instantly
-      this.mic = new Mic(pcm => { if (!this.capturing) return; this.sent += pcm.length; const msg = { type: 'input_audio_buffer.append', audio: b64FromBytes(new Uint8Array(pcm.buffer)) }; if (this.ws && this.ws.readyState === 1) { while (this._pending.length) this.send(this._pending.shift()); this.send(msg); } else this._pending.push(msg); });
+      this.mic = new Mic(pcm => { if (!this.capturing) return; this.sent += pcm.length; const msg = { type: 'input_audio_buffer.append', audio: b64FromBytes(new Uint8Array(pcm.buffer)) }; if (this.ws && this.ws.readyState === 1) { while (this._pending.length) this.send(this._pending.shift()); this.send(msg); } else this._pending.push(msg); }, setMicLevel);
       this.set('connecting');
-      try { await this.mic.start(); } catch (e) { this.stopMic(); this.capturing = false; this.set('error', e.message); throw e; }
+      try {
+        const stream = await primeMic().catch(e => { throw e; });
+        await this.mic.start({ stream: stream, ctx: unlockedCtx });
+      } catch (e) { this.stopMic(); this.capturing = false; showFail(e.code || 'capture'); throw e; }
     }
+    beginListenLevels();
     if (this.capturing) this.set('listening');
     try { await conn; while (pending.length) this.send(pending.shift()); }
     catch (e) { this.capturing = false; this.set('error', e.message); throw e; }
   }
-  stopMic() { clearTimeout(this._micOff); if (this.mic) { this.mic.stop(); this.mic = null; } }
+  stopMic() { clearTimeout(this._micOff); hideMicLevel(); if (this.mic) { this.mic.stop(); this.mic = null; } }
   async stopTalk() {
     if (this.mic) { try { this.mic.flush(); } catch (_e) { } } this.capturing = false;
-    clearTimeout(this._micOff); this._micOff = setTimeout(() => this.stopMic(), 30000);
+    clearTimeout(this._micOff); this._micOff = setTimeout(() => { this.stopMic(); releasePrimed(); }, 30000);
     try { await this.ready; } catch (_e) { return; }
     while (this._pending && this._pending.length) this.send(this._pending.shift());
-    if (this.sent < RATE * 0.25) { this.send({ type: 'input_audio_buffer.clear' }); this.set('idle', 'Too short – hold the mic while you speak'); return; }
+    hideMicLevel();
+    if (this.sent < RATE * 0.25) { this.send({ type: 'input_audio_buffer.clear' }); showFail(levelPeak < 0.012 ? 'nolevel' : 'tooshort'); return; }
     this.rounds = 0; this.send({ type: 'input_audio_buffer.commit' }); this.send({ type: 'response.create' }); this.set('thinking');
   }
   async ask(text) {
@@ -277,16 +414,28 @@ const FAIL = {
     en: 'Speech recognition is not supported in this browser. On iPhone, open the site in Safari (not inside WhatsApp, Telegram, or another app). You can add an xAI key in Settings (gear) or type a command in the box.'
   },
   permission: {
-    he: 'אין הרשאה למיקרופון. אשרו גישה בהגדרות הדפדפן, או הקלידו פקודה בתיבה.',
-    en: 'Microphone permission denied. Allow access in the browser settings, or type a command in the box.'
+    he: 'אין הרשאה למיקרופון. באייפון: פתחו הגדרות, אחר כך Safari, אחר כך מיקרופון, ואשרו גישה. חזרו לאתר והקישו שוב. או הקלידו פקודה בתיבה.',
+    en: 'Microphone permission denied. On iPhone: Settings, then Safari, then Microphone, and allow access. Come back and tap the mic again, or type in the box.'
   },
   nospeech: {
     he: 'לא שמעתי דבר. הקישו על המיקרופון ודברו, והקישו שוב לשליחה — או הקלידו בתיבה.',
     en: 'I did not hear anything. Tap the mic, speak, and tap again to send — or type in the box.'
   },
+  nolevel: {
+    he: 'המיקרופון לא קולט קול. באייפון: פתחו הגדרות, אחר כך Safari, אחר כך מיקרופון, ואשרו גישה. אם אתם בתוך WhatsApp או X, פתחו את האתר ב-Safari.',
+    en: 'The microphone is not picking up sound. On iPhone: Settings, then Safari, then Microphone, and allow access. If you are inside WhatsApp or X, open the site in Safari.'
+  },
+  tooshort: {
+    he: 'ההקלטה קצרה מדי. הקישו על המיקרופון, דברו, והקישו שוב לשליחה.',
+    en: 'That was too short. Tap the mic, speak, and tap again to send.'
+  },
   notunderstood: {
     he: 'לא הבנתי. נסו שוב, או הקלידו את הפקודה בתיבה.',
     en: 'I did not understand. Try again, or type the command in the box.'
+  },
+  iossr: {
+    he: 'המיקרופון קלט קול, אבל זיהוי הדיבור של Safari לא פיענח אותו. באייפון עדיף להוסיף מפתח xAI בהגדרות (גלגל שיניים) — אז האפליקציה שומעת אתכם ישירות. או הקלידו פקודה בתיבה.',
+    en: 'The mic picked up sound, but Safari speech recognition did not transcribe it. On iPhone, add an xAI key in Settings (gear) so the app hears you directly. Or type a command in the box.'
   },
   network: {
     he: 'שירות זיהוי הדיבור לא זמין כרגע (שגיאת רשת). נסו שוב, או הקלידו בתיבה.',
@@ -306,8 +455,8 @@ function failMsg(code, extra) {
   let pack = FAIL[code] || FAIL.sr;
   if (code === 'nosupport') {
     if (inAppBrowser()) pack = {
-      he: 'זיהוי דיבור לא עובד בדפדפן המובנה של האפליקציה. באייפון לחצו על Share / פתח ב-Safari. אפשר גם להוסיף מפתח xAI בהגדרות או להקליד פקודה בתיבה.',
-      en: 'Speech recognition does not work in this in-app browser. On iPhone, tap Share and Open in Safari. You can also add an xAI key in Settings or type a command in the box.'
+      he: 'זיהוי דיבור לא עובד מתוך WhatsApp, X או אפליקציה אחרת. באייפון לחצו על Share ואז «פתח ב-Safari». אפשר גם להוסיף מפתח xAI בהגדרות או להקליד פקודה בתיבה.',
+      en: 'Speech recognition does not work inside WhatsApp, X, or another in-app browser. On iPhone, tap Share and Open in Safari. You can also add an xAI key in Settings or type a command in the box.'
     };
     else if (isFirefox()) pack = {
       he: 'פיירפוקס לא תומך בזיהוי דיבור בדפדפן. השתמשו ב-Chrome או Safari, הוסיפו מפתח xAI בהגדרות, או הקלידו בתיבה.',
@@ -363,6 +512,9 @@ class WebSpeech {
     };
     rec.onend = () => { if (this.rec === rec) { this.rec = null; this.done(); } };
     this.state = 'listening'; this.ui.state('listening'); rec.start();
+    beginListenLevels();
+    if (stopLevel) { try { stopLevel(); } catch (_e) { } stopLevel = null; }
+    primeMic().then(stream => { if (this.rec === rec) stopLevel = attachLevelMeter(stream); }).catch(() => { });
   }
   stopTalk() { if (this.rec) { try { this.rec.stop(); } catch (_e) { this.rec = null; this.done(); } } }
   // Chrome returns up to 5 alternatives per phrase: use the one the command parser understands best (first one wins ties)
@@ -375,9 +527,14 @@ class WebSpeech {
   }
   async done() {
     talking = false; toggled = false;
+    if (stopLevel) { try { stopLevel(); } catch (_e) { } stopLevel = null; }
+    // If the level meter moved but Safari's recognizer heard nothing, tell the user the mic works
+    // and that an xAI key (Grok path) is the reliable option on iPhone.
+    const heard = levelPeak >= 0.012;
+    hideMicLevel();
     const text = this.best();
     if (this.err && this.err !== 'aborted') { this.state = 'error'; return; }
-    if (!text) { this.state = 'error'; showFail('nospeech'); return; }
+    if (!text) { this.state = 'error'; showFail(heard && isIOS() ? 'iossr' : (heard ? 'nospeech' : 'nolevel')); return; }
     return this.run(text);
   }
   async run(text) {
@@ -449,7 +606,7 @@ async function start() {
 }
 async function stop() { if (!talking) return; talking = false; toggled = false; try { await engine().stopTalk(); } catch (e) { ui.state('error', e.message); } }
 function bindMic(btn) {
-  btn.addEventListener('pointerdown', e => { e.preventDefault(); if (toggled) { stop(); return; } const en = engine(); if (en.state === 'speaking' && en === grok) grok.bargeIn(); downAt = Date.now(); start(); });
+  btn.addEventListener('pointerdown', e => { e.preventDefault(); unlockAudio(); try { primeMic(); } catch (_e) { } if (toggled) { stop(); return; } const en = engine(); if (en.state === 'speaking' && en === grok) grok.bargeIn(); downAt = Date.now(); start(); });
   btn.addEventListener('pointerup', e => {
     e.preventDefault(); if (!talking || toggled) return;
     // iOS: hold-to-talk cuts recognition off; treat every press as tap-to-toggle
@@ -465,13 +622,15 @@ function bindMic(btn) {
 }
 document.querySelectorAll('.micBtn').forEach(bindMic);
 const typing = t => t && t.matches && t.matches('input,textarea,select,[contenteditable]');
-document.addEventListener('keydown', e => { if (e.code !== 'Space' || e.repeat || typing(e.target) || document.querySelector('.modal.on')) return; e.preventDefault(); e.stopImmediatePropagation(); downAt = Date.now(); start(); }, true);
+document.addEventListener('keydown', e => { if (e.code !== 'Space' || e.repeat || typing(e.target) || document.querySelector('.modal.on')) return; e.preventDefault(); e.stopImmediatePropagation(); unlockAudio(); try { primeMic(); } catch (_e) { } downAt = Date.now(); start(); }, true);
 document.addEventListener('keyup', e => { if (e.code !== 'Space' || typing(e.target)) return; if (talking && !toggled) { e.preventDefault(); stop(); } }, true);
 
 // ---------------------------------------------------------------- settings dialog
 function openSettings() {
   $('xaiKey').value = ls.get(LSK.key, ''); $('vLang').value = ls.get(LSK.lang, 'he-IL') === 'auto' ? 'he-IL' : ls.get(LSK.lang, 'he-IL'); $('vVoice').value = ls.get(LSK.voice, 'eve');
-  $('vTestOut').textContent = hasKey() ? 'A key is saved in this browser. Voice uses Grok.' : 'No key saved: voice uses the browser\'s speech recognition and the command box.';
+  const noKey = 'No key saved: voice uses the browser\'s speech recognition and the command box.';
+  const iosHint = ' באייפון זיהוי הדיבור של Safari לעיתים לא שומע. מומלץ להוסיף מפתח xAI — אז האפליקציה משתמשת במיקרופון ישירות.';
+  $('vTestOut').textContent = hasKey() ? 'A key is saved in this browser. Voice uses Grok.' : (noKey + (isIOS() ? iosHint : ''));
   $('setModal').classList.add('on');
 }
 function saveSettings() {
@@ -499,5 +658,5 @@ if ($('setBtn')) {
 }
 ui.state('idle');
 
-window.TVVoice = { showRemote, _ui: ui, config: cfg, TOOLS, toolSchemas, runTool, compactResult, instructions, grok, web, engine, start, stop, speak, spokenReply, hasKey, ask: text => grok.ask(text), floatToPcm16, b64FromBytes, MODEL, failMsg, showFail, uiLang, isIOS, inAppBrowser };
+window.TVVoice = { showRemote, _ui: ui, config: cfg, TOOLS, toolSchemas, runTool, compactResult, instructions, grok, web, engine, start, stop, speak, spokenReply, hasKey, ask: text => grok.ask(text), floatToPcm16, b64FromBytes, MODEL, failMsg, showFail, uiLang, isIOS, inAppBrowser, unlockAudio, primeMic, setMicLevel, hideMicLevel, beginListenLevels, _Mic: Mic, get unlockedCtx() { return unlockedCtx; }, get levelPeak() { return levelPeak; }, get lastLevel() { return lastLevel; } };
 })();
