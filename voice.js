@@ -9,8 +9,15 @@
 (function () {
 'use strict';
 const XAI = 'https://api.x.ai/v1', MODEL = 'grok-voice-latest', RATE = 24000;
-const LSK = { key: 'tvc3_xai_key', lang: 'tvc3_voice_lang', voice: 'tvc3_voice_name' };
+const LSK = { key: 'tvc3_xai_key', lang: 'tvc3_voice_lang', voice: 'tvc3_voice_name', heOpt: 'tvc3_voice_he' };
+function hebrewVoiceOn() { return ls.get(LSK.heOpt, '') === '1'; }
+function migrateLang() {
+  if (hebrewVoiceOn()) { if (ls.get(LSK.lang, '') !== 'he-IL') ls.set(LSK.lang, 'he-IL'); return; }
+  const l = ls.get(LSK.lang, null);
+  if (l !== 'en-US') ls.set(LSK.lang, 'en-US');
+}
 const ls = { get: (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (_e) { return d; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (_e) { } } };
+migrateLang();
 const cfg = { WebSocket: window.WebSocket, fetch: (...a) => window.fetch(...a), maxToolRounds: 8 };
 const AC = window.AudioContext || window.webkitAudioContext;
 let unlockedCtx = null, primeP = null, primedStream = null, lastLevel = 0, levelPeak = 0, quietT = 0, stopLevel = null;
@@ -90,9 +97,15 @@ function instructions(lang) {
     '# Role',
     'You are Grok, the voice charting copilot inside the user\'s personal crypto charting web app. The chart shows LIVE Binance candles. You control it only through the provided tools; their effects appear on the user\'s screen immediately.',
     '# Language and style',
-    lang === 'he' ? 'The user speaks Hebrew almost all the time (trading vocabulary, sometimes mixed with English words and tickers). Speech recognition may garble Hebrew words: interpret by meaning and phonetics, never ask them to repeat if the intent is guessable. Reply in Hebrew unless the user clearly spoke English.' : lang === 'en' ? 'Speak English unless the user speaks Hebrew.' : 'Answer in the language the user just used (Hebrew or English).',
+    lang === 'he' ? 'The user speaks Hebrew almost all the time (trading vocabulary, sometimes mixed with English words and tickers). Speech recognition may garble Hebrew words: interpret by meaning and phonetics, never ask them to repeat if the intent is guessable. Reply in Hebrew unless the user clearly spoke English.' : 'The user speaks English. Reply in English. Voice commands are English-only unless they turn on Hebrew voice in Settings → Advanced.',
     'Keep spoken answers short: one or two sentences. Round prices sensibly (e.g. "about 59,600"). Do not read long lists aloud; mention the one to three most important findings.',
-    '# Hebrew trading vocabulary → action (always call the tool, then confirm briefly)',
+    '# English voice commands → action (always call the tool, then confirm briefly)',
+    '- "show me where bitcoin might stop" / "key levels" / "where could it bounce" → setSymbol if needed + findSupportResistance.',
+    '- "what\'s the situation on ethereum" / "how is bitcoin looking" / "status" → setSymbol if needed + analyzeAll, then summarise in one or two sentences.',
+    '- "where is it heading" / "trendlines" → findTrendlines. "zoom out to daily" → setTimeframe 1D. "zoom out" alone → one timeframe wider (1m 5m 15m 30m 1h 4h 1D 1W), "zoom in" → one narrower.',
+    '- "draw fibonacci" / "fib" → drawFib with no arguments (auto swing). "add RSI" / "MACD" / "Bollinger" / "moving average" → addIndicator. "clear" → ask whether to clear everything or only AI drawings if they were vague.',
+    '- If the request is ambiguous ("draw something", "put that levels thing on", "change the timeframe", "switch coin"), call askClarification with ONE short English question, speak it, and wait. Next utterance fills the slot ("the second one", "4 hours", "65000"). "cancel" / "never mind" drops it.',
+    '# Hebrew trading vocabulary (typed commands, or when Hebrew voice is enabled)',
     '- פיבונאצ\'י / פיבונצי / פיבו / fib / רטרייסמנט → drawFib with no arguments (auto swing).',
     '- קו מגמה / קווי מגמה / טרנד → findTrendlines. תמיכה / התנגדות / תמיכות והתנגדויות / רמות → findSupportResistance. תעלה → findChannels. תבנית / תבניות → findPatterns. אליוט / גלים → elliottWave. נתח / ניתוח / תנתח את הגרף → analyzeAll.',
     '- אינדיקטורים: RSI = אר אס איי; MACD = מקד / מאקד; בולינגר = bb (addIndicator bollinger); ממוצע נע = SMA/EMA (addIndicator with the period); נפח = volume; VWAP = ויוואפ.',
@@ -100,10 +113,10 @@ function instructions(lang) {
     '- Coins: ביטקוין=BTC, אתריום=ETH, סולנה=SOL, ריפל=XRP, דוגי=DOGE, קרדנו=ADA, ביננס=BNB, לייטקוין=LTC, לינק=LINK, טון=TON. Timeframes: דקה=1m, חמש דקות=5m, רבע שעה=15m, חצי שעה=30m, שעה=1h, ארבע שעות=4h, יומי=1D, שבועי=1W.',
     '- Hebrew number words are numbers (שישים אלף = 60000, חמישים = 50).',
     '# Understand intent, ask when unsure',
-    '- The user talks loosely and conversationally, in Hebrew first and English too. Work out the INTENT, not the keywords, and act through tools without making them repeat themselves.',
-    '- Examples: "תראה לי איפה הביטקוין יכול לעצור" → setSymbol BTCUSDT + findSupportResistance. "מה המצב באתריום" → setSymbol ETHUSDT + analyzeAll, then summarise the result in one or two sentences. "לאן זה הולך" → findTrendlines. "zoom out to daily" → setTimeframe 1D; "zoom out"/"תרחיק" alone → one timeframe wider (1m 5m 15m 30m 1h 4h 1D 1W order), "zoom in"/"תקרב" → one narrower.',
-    '- If the request is ambiguous or misses a REQUIRED detail (which coin, which timeframe, which drawing type, which price), do not guess and do not fail silently: call askClarification with ONE short question (with up to 4 short options) in the user\'s language, speak that same question, and wait. Example: "שים את הדבר הזה של הרמות" → ask "פיבונאצ\'י או תמיכות והתנגדויות?"; "תצייר" → ask what to draw; "תשנה טווח" → ask which timeframe; "תנקה" → ask whether to clear everything or only AI drawings.',
-    '- The next user utterance fills the answer ("השני", "the second one", "ארבע שעות", "שישים אלף"): then execute immediately. "עזוב"/"cancel"/"never mind" means drop it. Ask at most one question at a time; never ask when the missing detail has a sensible default (current symbol/timeframe).',
+    '- The user talks loosely and conversationally. Work out the INTENT, not the keywords, and act through tools without making them repeat themselves. In the default English voice mode, ask and answer in English. Only use Hebrew if the session language is Hebrew.',
+    '- Examples: "show me where bitcoin might stop" → setSymbol BTCUSDT + findSupportResistance. "what\'s the situation on ethereum" → setSymbol ETHUSDT + analyzeAll, then summarise in one or two sentences. "where is it heading" → findTrendlines. "zoom out to daily" → setTimeframe 1D; "zoom out" alone → one timeframe wider (1m 5m 15m 30m 1h 4h 1D 1W order), "zoom in" → one narrower.',
+    '- If the request is ambiguous or misses a REQUIRED detail (which coin, which timeframe, which drawing type, which price), do not guess and do not fail silently: call askClarification with ONE short question (with up to 4 short options) in the session language, speak that same question, and wait. Example: "put that levels thing on" → ask "Do you mean Fibonacci or support/resistance?"; "draw something" → ask what to draw; "change the timeframe" → ask which timeframe; "clear it" → ask whether to clear everything or only AI drawings.',
+    '- The next user utterance fills the answer ("the second one", "4 hours", "65000"): then execute immediately. "cancel"/"never mind" means drop it. Ask at most one question at a time; never ask when the missing detail has a sensible default (current symbol/timeframe).',
     '# Tools',
     '- Always use tools to act on the chart. Never say you did something unless a tool call succeeded; if a tool returns ok:false, say so briefly.',
     '- Never invent or guess prices, levels, indicator values or patterns. Read them first with getState, getCandles or the analysis tools (findSupportResistance, findTrendlines, findChannels, findPatterns, elliottWave, analyzeAll).',
@@ -310,7 +323,7 @@ class GrokVoice {
       ws.onmessage = e => { if (typeof e.data === 'string') { try { this.handle(JSON.parse(e.data)); } catch (err) { console.warn('voice event', err); } } };
       ws.onclose = () => { this.ws = null; this.ready = null; if (this.state !== 'error') this.set('idle'); };
       ws.onerror = () => { };
-      const lang = ls.get(LSK.lang, 'he-IL'), hint = lang === 'en-US' ? 'en' : 'he'; // Hebrew by default (auto = Hebrew for this app)
+      const lang = ls.get(LSK.lang, 'en-US'), hint = lang === 'he-IL' ? 'he' : 'en';
       const transcription = { model: 'grok-transcribe' }; if (hint) transcription.language_hint = hint;
       this.send({ type: 'session.update', session: { voice: ls.get(LSK.voice, 'eve') || 'eve', instructions: instructions(hint), turn_detection: { type: null }, audio: { input: { format: { type: 'audio/pcm', rate: RATE }, transcription }, output: { format: { type: 'audio/pcm', rate: RATE } } }, tools: toolSchemas() } });
       return ws;
@@ -396,14 +409,14 @@ function heMessage(r, fallback) {
   return r.results.map(x => { const fn = x.action && x.action.fn; if (!x.ok) return fn === 'unknown' ? 'לא הבנתי: «' + x.action.args[0] + '»' : 'נכשל: ' + (x.error || fn); const f = HE_ACT[fn] || HE_ACT[String(fn).split(':')[0]]; return f ? f(typeof x.result === 'string' ? x.result : '') : 'בוצע'; }).join(' · ');
 }
 function spokenReply(text, r) {
-  const he = hasHeb(text);
+  const he = uiLang() === 'he';
   if (!r || !r.ok) return he ? ((r && r.results && r.results.some(x => x.ok)) ? 'חלק מהפקודה בוצע' : 'לא הבנתי את הפקודה') : 'Sorry, I did not understand that.';
   const an = (r.results || []).map(x => x.result).filter(x => x && x.summary);
   if (an.length) { const s = an[an.length - 1].summary[he ? 'he' : 'en'] || ''; return s.split(/(?<=\.)\s/).slice(0, 3).join(' ').replace(/^[A-Z0-9]+ [0-9A-Za-z]+:\s*/, '').replace(/(\d{1,3}(?:,\d{3})+)\.\d+/g, '$1'); }
   return he ? 'בוצע' : 'Done. ' + (r.message || '');
 }
 
-function uiLang() { return ls.get(LSK.lang, 'he-IL') === 'en-US' ? 'en' : 'he'; }
+function uiLang() { return hebrewVoiceOn() || ls.get(LSK.lang, 'en-US') === 'he-IL' ? 'he' : 'en'; }
 function isIOS() { return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
 function isTouch() { return (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) || /Mobi|Android|iPhone|iPad|iPod/.test(navigator.userAgent); }
 function isFirefox() { return /Firefox\//.test(navigator.userAgent) && !/Seamonkey/i.test(navigator.userAgent); }
@@ -493,7 +506,7 @@ function labels() {
 class WebSpeech {
   constructor(ui) { this.ui = ui; this.rec = null; this.final = ''; this.interim = ''; this.state = 'idle'; }
   get supported() { return !!SR(); }
-  lang() { const l = ls.get(LSK.lang, 'he-IL'); return l === 'en-US' ? 'en-US' : 'he-IL'; }
+  lang() { return uiLang() === 'he' ? 'he-IL' : 'en-US'; }
   startTalk(opts) {
     opts = opts || {}; if (this.rec) { const old = this.rec; this.rec = null; try { old.abort(); } catch (_e) { } }
     const C = SR(); if (!C) throw new Error(failMsg('nosupport'));
@@ -541,22 +554,27 @@ class WebSpeech {
     this.ui.caption({ user: text }); this.state = 'thinking'; this.ui.state('thinking');
     let res; try { res = window.TVIntent ? await window.TVIntent.handle(text) : { kind: 'none' }; } catch (e) { console.warn('intent', e); res = { kind: 'none' }; }
     if (res.kind === 'ask') {
-      this.ui.caption({ bot: '❓ ' + res.text }); this.state = 'speaking'; this.ui.state('speaking'); this.lastReply = res.text;
+      const lang = uiLang();
+      const q = (res.q && (res.q[lang] || res.q.en || res.q.he)) || res.text;
+      this.ui.caption({ bot: '❓ ' + q }); this.state = 'speaking'; this.ui.state('speaking'); this.lastReply = q;
       const canAuto = this.autoListen !== false && this.supported && !isIOS();
-      if (!canAuto && window.TVIntent && TVIntent.state.pending) this.ui.caption({ bot: '❓ ' + res.text, note: uiLang() === 'he' ? 'הקישו על המיקרופון כדי לענות' : 'Tap the mic to answer' });
-      speak(res.text, res.lang === 'he' ? 'he-IL' : 'en-US', () => { if (this.state === 'speaking') { this.state = 'idle'; this.ui.state('idle'); } if (canAuto && window.TVIntent.state.pending) { try { this.startTalk({ auto: true }); } catch (_e) { } } });
-      return { ok: true, asked: true, question: res.text, options: res.options, results: [], message: res.text };
+      if (!canAuto && window.TVIntent && TVIntent.state.pending) this.ui.caption({ bot: '❓ ' + q, note: lang === 'he' ? 'הקישו על המיקרופון כדי לענות' : 'Tap the mic to answer' });
+      speak(q, lang === 'he' ? 'he-IL' : 'en-US', () => { if (this.state === 'speaking') { this.state = 'idle'; this.ui.state('idle'); } if (canAuto && window.TVIntent.state.pending) { try { this.startTalk({ auto: true }); } catch (_e) { } } });
+      return { ok: true, asked: true, question: q, options: res.options, results: [], message: q };
     }
     if (res.kind === 'cancel') {
-      const m = res.say[res.lang]; this.ui.caption({ bot: m }); this.state = 'speaking'; this.ui.state('speaking'); speak(m, res.lang === 'he' ? 'he-IL' : 'en-US'); this.lastReply = m;
+      const lang = uiLang();
+      const m = (res.say && (res.say[lang] || res.say.en || res.say.he)) || (lang === 'he' ? 'בסדר, עזבתי.' : 'OK, dropped it.');
+      this.ui.caption({ bot: m }); this.state = 'speaking'; this.ui.state('speaking'); speak(m, lang === 'he' ? 'he-IL' : 'en-US'); this.lastReply = m;
       setTimeout(() => { if (this.state === 'speaking') { this.state = 'idle'; this.ui.state('idle'); } }, 2000);
       return { ok: true, cancelled: true, results: [], message: m };
     }
     let r; try { r = res.kind === 'run' ? res.r : await window.chartTools.runCommand(text); } catch (e) { r = { ok: false, message: e.message }; }
     const unmatched = !r || !r.results || !r.results.length || r.results.every(x => !x.ok && x.action && x.action.fn === 'unknown');
-    if (unmatched && hasKey() && window.TVVoice && TVVoice.ask) { this.ui.caption({ bot: hasHeb(text) ? 'לא זיהיתי פקודה – מעביר ל-Grok…' : 'No command matched – asking Grok…' }); this.state = 'idle'; try { await TVVoice.ask(text); } catch (e) { this.ui.caption({ error: e.message }); } return r; }
-    const reply = spokenReply(text, r); this.ui.caption({ bot: hasHeb(text) ? heMessage(r, reply) : (r && r.message ? r.message : reply) });
-    this.state = 'speaking'; this.ui.state('speaking'); speak(reply, hasHeb(text) || hasHeb(reply) ? 'he-IL' : 'en-US');
+    if (unmatched && hasKey() && window.TVVoice && TVVoice.ask) { this.ui.caption({ bot: uiLang() === 'he' ? 'לא זיהיתי פקודה – מעביר ל-Grok…' : 'No command matched – asking Grok…' }); this.state = 'idle'; try { await TVVoice.ask(text); } catch (e) { this.ui.caption({ error: e.message }); } return r; }
+    const reply = spokenReply(text, r);
+    this.ui.caption({ bot: uiLang() === 'he' ? heMessage(r, reply) : (r && r.message ? r.message : reply) });
+    this.state = 'speaking'; this.ui.state('speaking'); speak(reply, uiLang() === 'he' ? 'he-IL' : 'en-US');
     this.lastReply = reply; this.lastResult = r;
     setTimeout(() => { if (this.state === 'speaking') { this.state = 'idle'; this.ui.state('idle'); } }, 2500);
     return r;
@@ -627,14 +645,15 @@ document.addEventListener('keyup', e => { if (e.code !== 'Space' || typing(e.tar
 
 // ---------------------------------------------------------------- settings dialog
 function openSettings() {
-  $('xaiKey').value = ls.get(LSK.key, ''); $('vLang').value = ls.get(LSK.lang, 'he-IL') === 'auto' ? 'he-IL' : ls.get(LSK.lang, 'he-IL'); $('vVoice').value = ls.get(LSK.voice, 'eve');
-  const noKey = 'No key saved: voice uses the browser\'s speech recognition and the command box.';
-  const iosHint = ' באייפון זיהוי הדיבור של Safari לעיתים לא שומע. מומלץ להוסיף מפתח xAI — אז האפליקציה משתמשת במיקרופון ישירות.';
-  $('vTestOut').textContent = hasKey() ? 'A key is saved in this browser. Voice uses Grok.' : (noKey + (isIOS() ? iosHint : ''));
+  $('xaiKey').value = ls.get(LSK.key, ''); $('vVoice').value = ls.get(LSK.voice, 'eve');
+  if ($('vHe')) $('vHe').checked = hebrewVoiceOn();
+  const noKey = 'No key saved: voice uses the browser\'s speech recognition (English) and the command box.';
+  const iosHint = ' On iPhone, say commands in English. If the mic hears you but a command fails, type it in the box, or add an xAI key so Grok listens directly.';
+  $('vTestOut').textContent = hasKey() ? 'A key is saved in this browser. Voice uses Grok (English).' : (noKey + (isIOS() ? iosHint : ''));
   $('setModal').classList.add('on');
 }
 function saveSettings() {
-  const k = $('xaiKey').value.trim(); ls.set(LSK.key, k || null); ls.set(LSK.lang, $('vLang').value); ls.set(LSK.voice, ($('vVoice').value || 'eve').trim().toLowerCase());
+  const k = $('xaiKey').value.trim(); const he = !!($('vHe') && $('vHe').checked); ls.set(LSK.key, k || null); ls.set(LSK.heOpt, he ? '1' : null); ls.set(LSK.lang, he ? 'he-IL' : 'en-US'); ls.set(LSK.voice, ($('vVoice').value || 'eve').trim().toLowerCase());
   grok.close(); ui.state('idle'); $('setModal').classList.remove('on');
 }
 async function testKey() {
@@ -658,5 +677,5 @@ if ($('setBtn')) {
 }
 ui.state('idle');
 
-window.TVVoice = { showRemote, _ui: ui, config: cfg, TOOLS, toolSchemas, runTool, compactResult, instructions, grok, web, engine, start, stop, speak, spokenReply, hasKey, ask: text => grok.ask(text), floatToPcm16, b64FromBytes, MODEL, failMsg, showFail, uiLang, isIOS, inAppBrowser, unlockAudio, primeMic, setMicLevel, hideMicLevel, beginListenLevels, _Mic: Mic, get unlockedCtx() { return unlockedCtx; }, get levelPeak() { return levelPeak; }, get lastLevel() { return lastLevel; } };
+window.TVVoice = { showRemote, _ui: ui, config: cfg, TOOLS, toolSchemas, runTool, compactResult, instructions, grok, web, engine, start, stop, speak, spokenReply, hasKey, ask: text => grok.ask(text), floatToPcm16, b64FromBytes, MODEL, failMsg, showFail, uiLang, hebrewVoiceOn, migrateLang, isIOS, inAppBrowser, unlockAudio, primeMic, setMicLevel, hideMicLevel, beginListenLevels, _Mic: Mic, get unlockedCtx() { return unlockedCtx; }, get levelPeak() { return levelPeak; }, get lastLevel() { return lastLevel; } };
 })();

@@ -105,6 +105,10 @@ Third‑party code in `vendor/`, both MIT‑licensed:
 - A "פיבונאצ'י" command with no anchors draws the Fibonacci on the latest significant swing (zigzag pivots).
 - If nothing matches, a Hebrew "לא הבנתי" message is shown. If a Grok key is set, the text is handed to Grok.
 
+## Conversational voice (English by default, Hebrew parser kept)
+
+Voice is **English-only** by default (`recognition.lang = en-US`, Grok session and spoken replies in English). Any previously saved `he-IL` setting is migrated to `en-US` on load. A hidden **Settings → Advanced → Hebrew voice** checkbox turns Hebrew recognition and replies back on. The typed command box still accepts both languages.
+
 ## Conversational voice (intent-based, Hebrew first)
 
 Voice no longer depends on exact keywords. Two layers:
