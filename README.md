@@ -104,3 +104,18 @@ Third‑party code in `vendor/`, both MIT‑licensed:
   - It covers Fibonacci, trendlines, support/resistance, channels, patterns, Elliott, indicators, coins, and timeframes in words.
 - A "פיבונאצ'י" command with no anchors draws the Fibonacci on the latest significant swing (zigzag pivots).
 - If nothing matches, a Hebrew "לא הבנתי" message is shown. If a Grok key is set, the text is handed to Grok.
+
+## Conversational voice (intent-based, Hebrew first)
+
+Voice no longer depends on exact keywords. Two layers:
+
+**Grok mode (xAI key in the browser, unchanged ephemeral-token design).** The session instructions now teach Grok to resolve *intent* ("תראה לי איפה הביטקוין יכול לעצור" → BTC + support/resistance; "מה המצב באתריום" → ETH + full analysis; "zoom out to daily" → 1D) and, when something required is missing (coin, timeframe, drawing type, price), to call the new `askClarification` tool with ONE short question, speak it, and wait. The next utterance fills the slot. No key leaves the browser.
+
+**No-key fallback (Web Speech + speechSynthesis).** `intent.js` (`window.TVIntent`) sits on top of `hebrew.js` and the exact parser:
+1. slot extraction – symbol (Hebrew/English names and tickers), timeframe, indicator, drawing type, price;
+2. weighted paraphrase cues per intent (status / "where will it stop" / zoom / direction / generic draw, line, indicator, clear, timeframe, coin) with a confidence threshold;
+3. clarify-or-execute: an ambiguous or incomplete request produces ONE question (on screen and spoken, he-IL or en-US) and the chart is not touched;
+4. dialog state: the answer ("השני", "ארבע שעות", "the second one", "60000") fills the slot and the action runs through `chartTools.runActions`; "עזוב"/"cancel" drops the question; an unrelated answer is re-asked once, then dropped; a question expires after 60 s; a fresh complete command replaces an open question;
+5. after a question the mic re-opens by itself for up to 9 s (`TVVoice.web.autoListen = false` disables it).
+
+Precise commands ("תוסיף RSI", "ETH 4h") still go straight to the exact parser. Tests: `tv-test/conversation-test.mjs`.

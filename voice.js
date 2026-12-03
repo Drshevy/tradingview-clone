@@ -21,6 +21,7 @@ const tm = v => v == null || v === '' ? undefined : /^\d+(\.\d+)?$/.test(String(
 const fixPt = p => p ? { time: tm(p.time), price: +p.price } : p;
 const ANALYSIS_OPTS = obj({ draw: { type: 'boolean', description: 'Draw results on the chart (default true)' } });
 const TOOLS = [
+  ['askClarification', 'Show ONE short clarifying question (plus up to 4 short options) on screen when the request is ambiguous or misses a required detail (symbol, timeframe, drawing type, price). Then speak the same question in the user\'s language and wait for the answer. Do not act until answered.', obj({ question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } } }, ['question']), (T, a) => { try { ui.caption({ bot: '❓ ' + a.question + (a.options && a.options.length ? '  [' + a.options.join(' / ') + ']' : '') }); } catch (_e) { } return { shown: true, next: 'Now say the question aloud and wait for the answer; do not call other tools yet.' }; }],
   ['getState', 'Current symbol, timeframe, last live price, indicators and drawing count. Call this before talking about the current price.', obj(), (T) => T.getState()],
   ['getCandles', 'Latest live OHLCV candles of the current chart (oldest first). Use for exact highs/lows/closes.', obj({ count: { type: 'integer', description: '1-200, default 50' } }), (T, a) => { const c = T.getCandles(Math.max(1, Math.min(200, a.count || 50))); return { columns: ['time_utc', 'open', 'high', 'low', 'close', 'volume'], candles: c.map(x => [new Date(x.time * 1000).toISOString().slice(0, 16), x.open, x.high, x.low, x.close, Math.round(x.volume)]) }; }],
   ['setSymbol', 'Switch the chart to a Binance symbol, e.g. BTCUSDT, ETHUSDT, SOLUSDT.', obj({ symbol: { type: 'string' } }, ['symbol']), (T, a) => T.setSymbol(a.symbol)],
@@ -96,6 +97,11 @@ function instructions(lang) {
     '- הוסף / תוסיף / הצג / תראה = add; הסר / תסיר / תכבה = remove; נקה / תמחק = clear; בטל = undo; שחזר = redo.',
     '- Coins: ביטקוין=BTC, אתריום=ETH, סולנה=SOL, ריפל=XRP, דוגי=DOGE, קרדנו=ADA, ביננס=BNB, לייטקוין=LTC, לינק=LINK, טון=TON. Timeframes: דקה=1m, חמש דקות=5m, רבע שעה=15m, חצי שעה=30m, שעה=1h, ארבע שעות=4h, יומי=1D, שבועי=1W.',
     '- Hebrew number words are numbers (שישים אלף = 60000, חמישים = 50).',
+    '# Understand intent, ask when unsure',
+    '- The user talks loosely and conversationally, in Hebrew first and English too. Work out the INTENT, not the keywords, and act through tools without making them repeat themselves.',
+    '- Examples: "תראה לי איפה הביטקוין יכול לעצור" → setSymbol BTCUSDT + findSupportResistance. "מה המצב באתריום" → setSymbol ETHUSDT + analyzeAll, then summarise the result in one or two sentences. "לאן זה הולך" → findTrendlines. "zoom out to daily" → setTimeframe 1D; "zoom out"/"תרחיק" alone → one timeframe wider (1m 5m 15m 30m 1h 4h 1D 1W order), "zoom in"/"תקרב" → one narrower.',
+    '- If the request is ambiguous or misses a REQUIRED detail (which coin, which timeframe, which drawing type, which price), do not guess and do not fail silently: call askClarification with ONE short question (with up to 4 short options) in the user\'s language, speak that same question, and wait. Example: "שים את הדבר הזה של הרמות" → ask "פיבונאצ\'י או תמיכות והתנגדויות?"; "תצייר" → ask what to draw; "תשנה טווח" → ask which timeframe; "תנקה" → ask whether to clear everything or only AI drawings.',
+    '- The next user utterance fills the answer ("השני", "the second one", "ארבע שעות", "שישים אלף"): then execute immediately. "עזוב"/"cancel"/"never mind" means drop it. Ask at most one question at a time; never ask when the missing detail has a sensible default (current symbol/timeframe).',
     '# Tools',
     '- Always use tools to act on the chart. Never say you did something unless a tool call succeeded; if a tool returns ok:false, say so briefly.',
     '- Never invent or guess prices, levels, indicator values or patterns. Read them first with getState, getCandles or the analysis tools (findSupportResistance, findTrendlines, findChannels, findPatterns, elliottWave, analyzeAll).',
@@ -243,9 +249,9 @@ class GrokVoice {
 // ---------------------------------------------------------------- Web Speech fallback
 const SR = () => window.SpeechRecognition || window.webkitSpeechRecognition;
 const hasHeb = s => /[\u0590-\u05FF]/.test(s);
-function speak(text, lang) {
-  if (!window.speechSynthesis || !text) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = lang; const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith(lang.slice(0, 2))); if (v) u.voice = v; u.rate = 1.05; speechSynthesis.speak(u); } catch (_e) { }
+function speak(text, lang, onend) {
+  if (!window.speechSynthesis || !text) { if (onend) onend(); return; }
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = lang; const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith(lang.slice(0, 2))); if (v) u.voice = v; u.rate = 1.05; if (onend) { let fired = false; const f = () => { if (!fired) { fired = true; onend(); } }; u.onend = f; u.onerror = f; setTimeout(f, Math.max(4000, text.length * 120)); } speechSynthesis.speak(u); } catch (_e) { if (onend) onend(); }
 }
 const HE_ACT = { setSymbol: x => 'עברתי ל-' + x, setTimeframe: x => 'טווח זמן ' + x, addIndicator: x => '+ ' + x, removeIndicator: x => '− ' + x, drawFib: () => 'שורטט פיבונאצ\'י על התנודה האחרונה', clearDrawings: () => 'השרטוטים נוקו', undo: () => 'בוטל', redo: () => 'שוחזר', snapshot: () => 'צילום נשמר', drawHorizontal: () => 'קו אופקי נוסף', findSupportResistance: () => 'נותחו תמיכות והתנגדויות', findTrendlines: () => 'נמצאו קווי מגמה', findChannels: () => 'נמצאו תעלות', findPatterns: () => 'נבדקו תבניות', elliottWave: () => 'הצעת אליוט', analyzeAll: () => 'ניתוח מלא בוצע' };
 function heMessage(r, fallback) {
@@ -263,11 +269,13 @@ class WebSpeech {
   constructor(ui) { this.ui = ui; this.rec = null; this.final = ''; this.interim = ''; this.state = 'idle'; }
   get supported() { return !!SR(); }
   lang() { const l = ls.get(LSK.lang, 'he-IL'); return l === 'en-US' ? 'en-US' : 'he-IL'; }
-  startTalk() {
+  startTalk(opts) {
+    opts = opts || {}; if (this.rec) { const old = this.rec; this.rec = null; try { old.abort(); } catch (_e) { } }
     const C = SR(); if (!C) throw new Error('This browser has no speech recognition – add an xAI key in Settings (gear) for Grok voice, or use Chrome / Edge / Safari');
     if (window.speechSynthesis) speechSynthesis.cancel();
     this.final = ''; this.interim = '';
-    const rec = this.rec = new C(); rec.lang = this.lang(); rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 5; this.alts = [];
+    const rec = this.rec = new C(); rec.lang = this.lang(); rec.interimResults = true; rec.continuous = !opts.auto; rec.maxAlternatives = 5; this.alts = [];
+    if (opts.auto) { clearTimeout(this.autoT); this.autoT = setTimeout(() => { if (this.rec === rec) { try { rec.stop(); } catch (_e) { } } }, 9000); }
     rec.onresult = e => { let fin = '', int = ''; const alts = []; for (let i = 0; i < e.results.length; i++) { const t = e.results[i][0].transcript; if (e.results[i].isFinal) { fin += t; alts.push(Array.prototype.map.call(e.results[i], a => a.transcript)); } else int += t; } this.final = fin; this.interim = int; this.alts = alts; this.ui.caption({ user: (fin + ' ' + int).trim() }); };
     rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed') this.ui.state('error', 'Microphone permission denied'); else if (e.error !== 'aborted' && e.error !== 'no-speech') this.ui.caption({ error: 'Speech recognition: ' + e.error }); };
     rec.onend = () => { if (this.rec === rec) { this.rec = null; this.done(); } };
@@ -289,7 +297,18 @@ class WebSpeech {
   }
   async run(text) {
     this.ui.caption({ user: text }); this.state = 'thinking'; this.ui.state('thinking');
-    let r; try { r = await window.chartTools.runCommand(text); } catch (e) { r = { ok: false, message: e.message }; }
+    let res; try { res = window.TVIntent ? await window.TVIntent.handle(text) : { kind: 'none' }; } catch (e) { console.warn('intent', e); res = { kind: 'none' }; }
+    if (res.kind === 'ask') {
+      this.ui.caption({ bot: '❓ ' + res.text }); this.state = 'speaking'; this.ui.state('speaking'); this.lastReply = res.text;
+      speak(res.text, res.lang === 'he' ? 'he-IL' : 'en-US', () => { if (this.state === 'speaking') { this.state = 'idle'; this.ui.state('idle'); } if (this.autoListen !== false && this.supported && window.TVIntent.state.pending) { try { this.startTalk({ auto: true }); } catch (_e) { } } });
+      return { ok: true, asked: true, question: res.text, options: res.options, results: [], message: res.text };
+    }
+    if (res.kind === 'cancel') {
+      const m = res.say[res.lang]; this.ui.caption({ bot: m }); this.state = 'speaking'; this.ui.state('speaking'); speak(m, res.lang === 'he' ? 'he-IL' : 'en-US'); this.lastReply = m;
+      setTimeout(() => { if (this.state === 'speaking') { this.state = 'idle'; this.ui.state('idle'); } }, 2000);
+      return { ok: true, cancelled: true, results: [], message: m };
+    }
+    let r; try { r = res.kind === 'run' ? res.r : await window.chartTools.runCommand(text); } catch (e) { r = { ok: false, message: e.message }; }
     const unmatched = !r || !r.results || !r.results.length || r.results.every(x => !x.ok && x.action && x.action.fn === 'unknown');
     if (unmatched && hasKey() && window.TVVoice && TVVoice.ask) { this.ui.caption({ bot: hasHeb(text) ? 'לא זיהיתי פקודה – מעביר ל-Grok…' : 'No command matched – asking Grok…' }); this.state = 'idle'; try { await TVVoice.ask(text); } catch (e) { this.ui.caption({ error: e.message }); } return r; }
     const reply = spokenReply(text, r); this.ui.caption({ bot: hasHeb(text) ? heMessage(r, reply) : (r && r.message ? r.message : reply) });

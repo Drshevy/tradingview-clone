@@ -818,7 +818,7 @@ const chartTools = {
   clearDrawings: (f = {}) => { const n = S.drawings.length; mutate(() => { S.drawings = f.source ? S.drawings.filter(d => d.source !== f.source) : []; }); if (!getSel()) select(null); return n - S.drawings.length; },
   undo: () => { undo(); return true; }, redo: () => { redo(); return true; },
   snapshot: (o = {}) => { if (o.download) { downloadSnapshot(); return true; } return snapshotDataURL(); },
-  runCommand: text => runCommand(text), parseCommand: text => parseCommand(text)
+  runCommand: text => runCommand(text), runActions: a => runActions(a), parseCommand: text => parseCommand(text)
 };
 window.chartTools = chartTools;
 
@@ -1092,9 +1092,10 @@ function parseCommand(text) {
     return AN_FNS.includes(a.fn) ? !sorted.slice(0, i).some(b => same(a, b)) : !(i > 0 && same(a, sorted[i - 1]));
   });
 }
-async function runCommand(text) {
-  const actions = parseCommand(text), out = [];
-  if (!actions.length) return { ok: false, results: [], message: 'Empty command' };
+async function runCommand(text) { return runActions(parseCommand(text)); }
+async function runActions(actions) {
+  const out = [];
+  if (!actions || !actions.length) return { ok: false, results: [], message: 'Empty command' };
   for (const a of actions) {
     if (a.fn === 'unknown') { out.push({ action: a, ok: false, error: `Didn't understand "${a.args[0]}"` }); continue; }
     try { const r = await chartTools[a.fn](...a.args); out.push({ action: a, ok: true, result: r }); }
@@ -1102,7 +1103,7 @@ async function runCommand(text) {
   }
   const ok = out.every(r => r.ok);
   if (out.some(r => r.ok && (AN_FNS.includes(r.action.fn) || /^clearAnalysis/.test(r.action.fn)))) setTab('an');
-  const describe = r => r.ok ? ({ addIndicator: `+ ${IND[r.result] ? IND[r.result].name : r.result}`, removeIndicator: `− ${IND[r.result] ? IND[r.result].name : r.result}`, setSymbol: r.result, setTimeframe: r.result, clearDrawings: `cleared ${r.result} drawing(s)`, ...Object.fromEntries(AN_FNS.map(f => [f, r.result && r.result.message])), ...Object.fromEntries(['clearAnalysis', ...Object.keys(RES_KEY).map(k => 'clearAnalysis:' + k)].map(f => [f, r.result && r.result.message])), drawHorizontal: `line at ${fp(r.action.args[0].price)}`, drawFib: 'Fibonacci drawn on the latest swing', undo: 'undo', redo: 'redo', snapshot: 'snapshot saved' }[r.action.fn] || r.action.fn) : '⚠ ' + r.error;
+  const describe = r => r.ok ? ({ addIndicator: `+ ${IND[r.result] ? IND[r.result].name : r.result}`, removeIndicator: `− ${IND[r.result] ? IND[r.result].name : r.result}`, setSymbol: r.result, setTimeframe: r.result, clearDrawings: `cleared ${r.result} drawing(s)`, ...Object.fromEntries(AN_FNS.map(f => [f, r.result && r.result.message])), ...Object.fromEntries(['clearAnalysis', ...Object.keys(RES_KEY).map(k => 'clearAnalysis:' + k)].map(f => [f, r.result && r.result.message])), drawHorizontal: `line at ${fp((r.action.args[0] || {}).price)}`, drawFib: 'Fibonacci drawn on the latest swing', undo: 'undo', redo: 'redo', snapshot: 'snapshot saved' }[r.action.fn] || r.action.fn) : '⚠ ' + r.error;
   const message = out.map(r => describe(Object.assign({}, r, { result: r.result }))).join(' · ');
   return { ok, results: out, message };
 }

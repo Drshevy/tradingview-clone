@@ -69,11 +69,11 @@ const NUMF = {}; for (const k in NUMW) NUMF[fold(k)] = NUMW[k];
 function numbers(toks) { // collapse runs of number words into digits ("ארבעים וחמש" -> 45, "שישים אלף" -> 60000)
   const out = []; let i = 0;
   while (i < toks.length) {
-    let t = toks[i], v = NUMF[t] != null ? NUMF[t] : (t.length > 2 && t[0] === 'ו' && NUMF[t.slice(1)] != null ? NUMF[t.slice(1)] : null);
+    let t = toks[i], v = NUMF[t] != null ? NUMF[t] : (t.length > 1 && t[0] === 'ו' && NUMF[t.slice(1)] != null ? NUMF[t.slice(1)] : null);
     if (v == null && t.length > 2 && /^[בלהמ]/.test(t) && NUMF[t.slice(1)] != null) v = NUMF[t.slice(1)];
     if (v == null) { out.push(t); i++; continue; }
     let sum = v; i++;
-    while (i < toks.length) { const u = toks[i], w = NUMF[u] != null ? NUMF[u] : (u.length > 2 && u[0] === 'ו' && NUMF[u.slice(1)] != null ? NUMF[u.slice(1)] : null); if (w == null) break; sum += w; i++; }
+    while (i < toks.length) { const u = toks[i], w = NUMF[u] != null ? NUMF[u] : (u.length > 1 && u[0] === 'ו' && NUMF[u.slice(1)] != null ? NUMF[u.slice(1)] : null); if (w == null) break; sum += w; i++; }
     if (toks[i] === fold('אלף') || toks[i] === fold('אלפים') || toks[i] === 'k') { sum *= 1000; i++; }
     out.push(String(sum));
   }
@@ -103,7 +103,7 @@ function canon(text) {
     [rx('ממוצע\\s+נע\\s+אקספ\\S*'), ' ema '], [rx('ממוצע\\s+(?:נע|נד)'), ' sma '], [rx('ממוצע'), ' sma '],
     [rx('רבע\\s+שעה'), ' 15m '], [rx('חצי\\s+שעה'), ' 30m '], [rx('שעתיים'), ' 2h '],
     [rx('(\\d+)\\s*(?:דקה|דקות|דק)'), ' $1m '], [rx('(\\d+)\\s*(?:שעה|שעות|שע)'), ' $1h '], [rx('(\\d+)\\s*(?:ימים|יום)'), ' $1d '], [rx('(\\d+)\\s*(?:שבועות|שבוע)'), ' $1w '],
-    [rx('דקה'), ' 1m '], [rx('שעה'), ' 1h '], [rx('[בה]?שעתי'), ' 1h '], [rx('[בה]?(?:יומי|יומית|יום)'), ' 1d '], [rx('[בה]?(?:שבועי|שבועית|שבוע)'), ' 1w ']
+    [rx('דקה'), ' 1m '], [rx('[בהל]?שעה'), ' 1h '], [rx('[בהל]?שעתי'), ' 1h '], [rx('[בהל]?(?:יומי|יומית|יום)'), ' 1d '], [rx('[בהל]?(?:שבועי|שבועית|שבוע)'), ' 1w ']
   ];
   for (const [re, to] of R) phrase = phrase.replace(re, to);
   toks = phrase.split(/\s+/).filter(Boolean).map(t => {
