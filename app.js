@@ -176,7 +176,7 @@ async function rest(path) {
 }
 const row = k => ({ time: Math.floor(k[0] / 1000), open: +k[1], high: +k[2], low: +k[3], close: +k[4], volume: +k[5] });
 function reindex() { S.idx = new Map(S.candles.map((c, i) => [c.time, i])); }
-function setStatus(c, t) { $('dot').className = c; $('stxt').textContent = t; }
+function setStatus(c, t) { $('dot').className = c; $('stxt').textContent = t; const lb = $('liveBanner'); if (lb) lb.style.display = (c === 'err' && /^Live updates/.test(t)) ? 'block' : 'none'; }
 function showErr(t, m) { $('errTitle').textContent = t; $('errMsg').textContent = m; $('errWidget').href = 'widget.html?symbol=' + encodeURIComponent(S.sym); $('err').style.display = 'flex'; setStatus('err', 'no data'); }
 
 async function load() {
@@ -222,20 +222,23 @@ async function loadMore() {
     setAllRanges({ from: r.from + older.length, to: r.to + older.length });
   } catch (_e) { /* keep the data we have */ } finally { S.loadingMore = false; }
 }
-function closeWs() { if (S.ws) { S.ws.onclose = S.ws.onerror = S.ws.onmessage = null; try { S.ws.close(); } catch (_e) {} S.ws = null; } clearTimeout(S.wsTimer); }
+function closeWs() { clearTimeout(S.wsDog); if (S.ws) { S.ws.onclose = S.ws.onerror = S.ws.onmessage = null; try { S.ws.close(); } catch (_e) {} S.ws = null; } clearTimeout(S.wsTimer); }
 function connectWs() {
   const gen = S.gen, ws = new WebSocket(WSS[S.wsTry % WSS.length] + S.sym.toLowerCase() + '@kline_' + tfApi());
   S.ws = ws; setStatus('', 'connecting…');
-  ws.onopen = () => { S.wsTry = 0; setStatus('live', 'Live · Binance'); };
+  // watchdog: a socket that goes silent (mobile background, dropped network) is recycled so it never sits "live" while stale
+  const dog = () => { clearTimeout(S.wsDog); S.wsDog = setTimeout(() => { if (gen === S.gen && S.ws === ws) { try { ws.close(); } catch (_e) {} } }, 45000); };
+  dog();
+  ws.onopen = () => { S.wsTry = 0; setStatus('live', 'Live · Binance'); dog(); };
   ws.onmessage = ev => {
-    if (gen !== S.gen) return;
+    if (gen !== S.gen) return; dog();
     const k = JSON.parse(ev.data).k; if (!k) return;
     const c = { time: Math.floor(k.t / 1000), open: +k.o, high: +k.h, low: +k.l, close: +k.c, volume: +k.v };
     const d = S.candles, last = d[d.length - 1];
     if (last && c.time === last.time) d[d.length - 1] = c; else if (!last || c.time > last.time) { d.push(c); S.idx.set(c.time, d.length - 1); } else return;
     series.update(mainLast()); applyIndicators(false); updateHeader(); if (hoverT == null) renderLegend();
   };
-  ws.onclose = () => { if (gen !== S.gen) return; setStatus('err', 'reconnecting…'); S.wsTry++; S.wsTimer = setTimeout(() => { if (gen === S.gen) resync().then(connectWs); }, Math.min(1000 * S.wsTry, 8000)); };
+  ws.onclose = () => { if (gen !== S.gen) return; setStatus('err', 'Live updates disconnected · retrying…'); S.wsTry++; S.wsTimer = setTimeout(() => { if (gen === S.gen) resync().then(connectWs); }, Math.min(1000 * S.wsTry, 8000)); };
   ws.onerror = () => { try { ws.close(); } catch (_e) {} };
 }
 async function resync() {

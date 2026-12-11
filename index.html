@@ -6,7 +6,7 @@
 <link rel="icon" href="data:,">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#131722">
-<script src="compat.js?v=16"></script>
+<script src="compat.js?v=17"></script>
 <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 :root{--bg:#131722;--bg2:#1e222d;--bg3:#2a2e39;--border:#2a2e39;--text:#d1d4dc;--muted:#787b86;--up:#089981;--down:#f23645;--accent:#2962ff}
@@ -67,6 +67,7 @@ select.tb option{background:var(--bg2)}
 #hint{position:absolute;z-index:5;bottom:10px;left:50%;transform:translateX(-50%);background:rgba(30,34,45,.92);border:1px solid var(--border);padding:5px 10px;border-radius:4px;color:var(--text);font-size:12px;display:none;pointer-events:none;white-space:nowrap}
 #err{position:absolute;inset:0;z-index:8;display:none;align-items:center;justify-content:center;flex-direction:column;gap:10px;background:rgba(19,23,34,.94);text-align:center;padding:20px}
 #err b{color:var(--down);font-size:16px}
+#liveBanner{position:absolute;bottom:40px;left:50%;transform:translateX(-50%);z-index:9;display:none;max-width:92%;padding:5px 12px;border-radius:14px;background:rgba(242,54,69,.92);color:#fff;font-size:12px;white-space:nowrap;pointer-events:none}
 #loading{position:absolute;inset:0;z-index:7;display:none;align-items:center;justify-content:center;color:var(--muted);pointer-events:none}
 /* bottom bar */
 #bottom{grid-area:bottom;display:flex;align-items:center;gap:2px;padding:0 6px;background:var(--bg);border-top:1px solid var(--border);overflow-x:auto;scrollbar-width:none;font-size:12px}
@@ -285,6 +286,7 @@ body.mode-remote #remote{display:flex;grid-area:remote;flex-direction:column;gap
       <div id="hint"></div>
       <div id="vcap"><div id="vstate"></div><div id="vuser" dir="auto"></div><div id="vbot" dir="auto"></div><div id="vlevel"><i></i></div><div id="vtools"></div></div>
       <div id="loading">Loading…</div>
+      <div id="liveBanner" role="status" aria-live="polite">Live updates disconnected · retrying…</div>
       <div id="err"><b id="errTitle">Could not load live market data</b><div id="errMsg" style="color:var(--muted)"></div><div style="display:flex;gap:8px"><button class="lnk" id="retry">Retry</button><a class="lnk" id="errWidget" href="widget.html" style="text-decoration:none">Open in TradingView widget</a></div></div>
     </div>
     <div class="subpane" id="rsiPane"><div class="c" id="rsiChart"></div><div class="legend" id="rsiLegend"></div></div>
@@ -369,12 +371,12 @@ body.mode-remote #remote{display:flex;grid-area:remote;flex-direction:column;gap
 <button id="kioskOff" title="Show toolbars (K)">☰</button>
 <div id="tip"></div>
 <script src="analysis.js?v=9"></script>
-<script src="hebrew.js?v=16"></script>
-<script src="app.js?v=16"></script>
-<script src="intent.js?v=16"></script>
-<script src="voice.js?v=16"></script>
+<script src="hebrew.js?v=17"></script>
+<script src="app.js?v=17"></script>
+<script src="intent.js?v=17"></script>
+<script src="voice.js?v=17"></script>
 <script src="vendor/qrcode.js?v=1"></script>
 <script src="vendor/peerjs.min.js?v=1.5.4"></script>
-<script src="sync.js?v=16"></script>
+<script src="sync.js?v=17"></script>
 </body>
 </html>
